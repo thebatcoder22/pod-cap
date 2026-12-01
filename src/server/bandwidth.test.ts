@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spansOf } from "./bandwidth";
+import { roleOf, spansOf } from "./bandwidth";
 
 const epic = (key: string, ...tickets: string[]) => ({ key, label: key, url: null, tickets });
 const loose = { key: null, label: "1 ticket without an epic", url: null, tickets: ["DTP-1 x"] };
@@ -23,5 +23,14 @@ describe("spansOf", () => {
       ["C", 3, 3, 1],
     ]);
     expect(spans[0].tickets).toEqual(["DTP-1", "DTP-2"]);
+  });
+});
+
+describe("roleOf", () => {
+  it("puts mobile people under Mobile, the rest under their main skill", () => {
+    expect(roleOf({ mainSkill: "FE", mobile: true })).toBe("Mobile");
+    expect(roleOf({ mainSkill: "FE", mobile: false })).toBe("Frontend");
+    expect(roleOf({ mainSkill: "BE", mobile: false })).toBe("Backend");
+    expect(roleOf({ mainSkill: "Data", mobile: false })).toBe("Data");
   });
 });

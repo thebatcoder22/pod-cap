@@ -3,7 +3,15 @@
 import { refresh } from "next/cache";
 import type { Skill } from "@/db/schema";
 import { normalizeEmail } from "@/server/access";
-import { addFromJira, addToPod, confirmJiraAccount, movePerson, removePerson, setShare } from "@/server/people";
+import {
+  addFromJira,
+  addToPod,
+  confirmJiraAccount,
+  movePerson,
+  removePerson,
+  setMobile,
+  setShare,
+} from "@/server/people";
 import { ForbiddenError } from "@/server/permissions";
 import { getViewer } from "@/server/session";
 import {
@@ -172,5 +180,15 @@ export async function removeHolidayAction(_: ActionState, form: FormData) {
   return run(async () => {
     await removeHoliday(await getViewer(), text(form, "date"));
     return "Holiday removed.";
+  });
+}
+
+export async function setMobileAction(_: ActionState, form: FormData) {
+  return run(async () => {
+    const mobile = form.get("mobile") === "on";
+    const { name } = await setMobile(await getViewer(), intField(form, "personId"), mobile);
+    return mobile
+      ? `${name} shows under Mobile on the bandwidth sheet.`
+      : `${name} shows under Frontend on the bandwidth sheet.`;
   });
 }

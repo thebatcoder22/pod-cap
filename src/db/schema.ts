@@ -38,6 +38,8 @@ export const people = pgTable("people", {
   email: text("email").unique(),
   jiraAccountId: text("jira_account_id").unique(),
   mainSkill: skill("main_skill").notNull(),
+  // Works on the mobile app. Their skill-days stay FE; only the bandwidth sheet's role view sets them apart.
+  mobile: boolean("mobile").notNull().default(false),
   // An active person is in one pod or two (see podMembers); a removed one is in none.
   active: boolean("active").notNull().default(true),
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "people" ADD COLUMN "mobile" boolean DEFAULT false NOT NULL;

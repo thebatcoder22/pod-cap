@@ -18,6 +18,8 @@ export type PodPage = {
     id: number;
     name: string;
     mainSkill: Skill;
+    /** Works on the mobile app: FE by skill, Mobile by role. */
+    mobile: boolean;
     jiraAccountId: string | null;
     isLead: boolean;
     proficiency: Proficiency;
@@ -45,6 +47,7 @@ export async function getPodPage(slug: string): Promise<PodPage | null> {
         id: people.id,
         name: people.name,
         mainSkill: people.mainSkill,
+        mobile: people.mobile,
         jiraAccountId: people.jiraAccountId,
         share: podMembers.share,
       })

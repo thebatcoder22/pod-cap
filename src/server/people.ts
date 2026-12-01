@@ -92,6 +92,7 @@ export type PeopleAdmin = {
     id: number;
     name: string;
     mainSkill: Skill;
+    mobile: boolean;
     /** Leads this pod. */
     isLead: boolean;
     pod: { id: number; name: string };
@@ -154,6 +155,7 @@ export async function getPeopleAdmin(viewer: Viewer | null): Promise<PeopleAdmin
               id: p.id,
               name: p.name,
               mainSkill: p.mainSkill,
+              mobile: p.mobile,
               isLead: pod.leadPersonId === p.id,
               pod: { id: pod.id, name: pod.name },
               share: here.share,
@@ -176,6 +178,16 @@ export async function confirmJiraAccount(viewer: Viewer | null, personId: number
   const user = await unlinkedJiraUser(accountId, person.id);
   await db.update(people).set({ jiraAccountId: user.accountId }).where(eq(people.id, person.id));
   return { name: person.name, jira: user.displayName };
+}
+
+/** Marks someone as working on the mobile app, or not. Only FE people can be: mobile work is estimated as FE. */
+export async function setMobile(viewer: Viewer | null, personId: number, mobile: boolean) {
+  assertAdmin(viewer);
+  const person = await activePerson(personId);
+  if (mobile && person.mainSkill !== "FE")
+    throw new ValidationError("Only someone whose main skill is FE can be mobile.");
+  await db.update(people).set({ mobile }).where(eq(people.id, person.id));
+  return { name: person.name };
 }
 
 /** Adds someone from the "No pod yet" list to a pod. */

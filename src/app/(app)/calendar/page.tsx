@@ -16,6 +16,8 @@ import { DAY_MS } from "@/server/planning-days";
 import { requireViewer } from "@/server/session";
 
 type Person = Bandwidth["pods"][number]["people"][number];
+/** The sheet's sections: a pod with its people, or a role with everyone in it. */
+type Group = { key: string; name: string; calendar?: string; people: (Person & { pods?: string[] })[] };
 
 /** How far the arrows move: three sprints. */
 const STEP = 6;
@@ -43,20 +45,27 @@ export default function BandwidthPage({ searchParams }: PageProps<"/calendar">) 
 }
 
 async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParams">) {
-  const [{ from }] = await Promise.all([searchParams, requireViewer()]);
+  const [{ from, by }] = await Promise.all([searchParams, requireViewer()]);
   const sheet = await getBandwidth(bandwidthFrom(typeof from === "string" ? from : undefined));
+  const byRole = by === "role";
+  const groups: Group[] = byRole
+    ? sheet.roles.map((r) => ({ key: r.name, name: r.name, people: r.people }))
+    : sheet.pods.map((p) => ({ key: p.slug, name: p.name, calendar: `/pods/${p.slug}/calendar`, people: p.people }));
   const thisWeek = mondayOf(isoDay(new Date()));
   // One scale for every bar on the sheet, so a long bar is a heavy sprint wherever it sits.
   const max = Math.max(
     1,
-    ...sheet.pods.flatMap((p) => p.people.flatMap((m) => m.sprints.flatMap((c) => (c ? [c.capacity, c.booked] : [])))),
+    ...groups.flatMap((p) => p.people.flatMap((m) => m.sprints.flatMap((c) => (c ? [c.capacity, c.booked] : [])))),
   );
   const columns = sheet.weeks.flatMap((r) => r.weeks).length + 1;
 
   return (
     <div {...rise(1)}>
       <div className="space-y-3">
-        <WeekNav from={sheet.from} thisWeek={thisWeek} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <WeekNav from={sheet.from} thisWeek={thisWeek} byRole={byRole} />
+          <GroupBy from={sheet.from} byRole={byRole} />
+        </div>
         {sheet.weeks.every((r) => !r.sprint) && (
           <p className="rounded-lg bg-fill px-3 py-2 text-sm text-ink-muted">
             No sprints in these weeks yet. A sprint shows here once it is on the DTP board in Jira, with its dates.
@@ -121,8 +130,8 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
                 )}
               </tr>
             </thead>
-            {sheet.pods.map((pod) => (
-              <tbody key={pod.slug}>
+            {groups.map((pod) => (
+              <tbody key={pod.key}>
                 <tr>
                   <th
                     colSpan={columns}
@@ -131,12 +140,16 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
                   >
                     <span className="sticky left-0 inline-flex items-baseline gap-3 px-3 py-2">
                       <span className="text-sm font-semibold text-ink">{pod.name}</span>
-                      <Link
-                        href={`/pods/${pod.slug}/calendar`}
-                        className="font-normal text-ink-faint transition-colors hover:text-accent"
-                      >
-                        Calendar
-                      </Link>
+                      {pod.calendar ? (
+                        <Link
+                          href={pod.calendar}
+                          className="font-normal text-ink-faint transition-colors hover:text-accent"
+                        >
+                          Calendar
+                        </Link>
+                      ) : (
+                        <span className="font-normal text-ink-faint tabular-nums">{pod.people.length}</span>
+                      )}
                     </span>
                   </th>
                 </tr>
@@ -153,9 +166,14 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
                       scope="row"
                       className="sticky left-0 z-10 truncate border-r border-b border-line bg-surface px-3 py-2.5 text-left align-top text-sm font-medium text-ink"
                     >
-                      {person.name}
+                      <span className="block truncate">{person.name}</span>
+                      {person.pods && (
+                        <span className="block truncate text-xs font-normal text-ink-faint">
+                          {person.pods.join(" and ")}
+                        </span>
+                      )}
                     </th>
-                    <td colSpan={columns - 1} className="border-b border-line p-0 align-top">
+                    <td colSpan={columns - 1} className="h-px border-b border-line p-0 align-top">
                       <Timeline person={person} runs={sheet.weeks} max={max} />
                     </td>
                   </tr>
@@ -165,8 +183,11 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
           </table>
         </div>
         <p className="max-w-3xl text-xs text-ink-faint">
-          Days booked of plannable days in each sprint, after leave, holidays and the focus factor. Someone in two pods
-          shows in each, with that pod&apos;s share of their days and work. Hover an epic for its tickets.
+          Days booked of plannable days in each sprint, after leave, holidays and the focus factor.{" "}
+          {byRole
+            ? "Each person shows once, with the work and days of all of their pods. Mobile is set per person in Settings."
+            : "Someone in two pods shows in each, with that pod's share of their days and work."}{" "}
+          Hover an epic for its tickets.
         </p>
       </div>
     </div>
@@ -187,10 +208,11 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
   const bars = lanes + (more ? 3 : 2);
   return (
     <div
-      className="grid"
+      // Fills the row, which a name over two lines can make taller: the bottom padding row takes the rest.
+      className="grid h-full"
       style={{
         gridTemplateColumns: `repeat(${starts.at(-1)! + runs.at(-1)!.weeks.length - 1}, minmax(0, 1fr))`,
-        gridTemplateRows: `0.5rem repeat(${bars - 1}, auto) 0.5rem`,
+        gridTemplateRows: `0.5rem repeat(${bars - 1}, auto) minmax(0.5rem, 1fr)`,
       }}
     >
       {runs.map((r, i) => (
@@ -289,26 +311,49 @@ function Epic({ work: w, className = "", style }: { work: Span; className?: stri
   );
 }
 
-function WeekNav({ from, thisWeek }: { from: string; thisWeek: string }) {
+/** The sheet's address: the weeks from `from`, or this week when null, by pod or by role. */
+const href = (from: string | null, byRole: boolean) => {
+  const q = new URLSearchParams({ ...(from && { from }), ...(byRole && { by: "role" }) }).toString();
+  return q ? `/calendar?${q}` : "/calendar";
+};
+
+function GroupBy({ from, byRole }: { from: string; byRole: boolean }) {
+  const tab = (on: boolean) =>
+    `flex h-7 items-center rounded-md px-2.5 text-sm font-medium transition ${
+      on ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:text-ink"
+    }`;
+  return (
+    <nav aria-label="Group people" className="flex rounded-lg bg-fill p-0.5">
+      <Link href={href(from, false)} aria-current={!byRole ? "page" : undefined} className={tab(!byRole)}>
+        By pod
+      </Link>
+      <Link href={href(from, true)} aria-current={byRole ? "page" : undefined} className={tab(byRole)}>
+        By role
+      </Link>
+    </nav>
+  );
+}
+
+function WeekNav({ from, thisWeek, byRole }: { from: string; thisWeek: string; byRole: boolean }) {
   const button =
     "grid size-8 place-items-center rounded-lg border border-line bg-surface text-ink-muted shadow-card transition hover:text-ink active:scale-[0.96]";
   const last = shiftWeeks(from, BANDWIDTH_WEEKS - 1);
   return (
     <div className="flex items-center gap-2">
-      <Link href={`/calendar?from=${shiftWeeks(from, -STEP)}`} className={button}>
+      <Link href={href(shiftWeeks(from, -STEP), byRole)} className={button}>
         <CaretLeftIcon size={14} aria-hidden />
         <span className="sr-only">Earlier weeks</span>
       </Link>
       <h2 className="min-w-40 text-center text-sm font-medium tabular-nums">
         {label(from)} - {label(isoDay(new Date(Date.parse(last) + 4 * DAY_MS)))}
       </h2>
-      <Link href={`/calendar?from=${shiftWeeks(from, STEP)}`} className={button}>
+      <Link href={href(shiftWeeks(from, STEP), byRole)} className={button}>
         <CaretRightIcon size={14} aria-hidden />
         <span className="sr-only">Later weeks</span>
       </Link>
       {from !== thisWeek && (
         <Link
-          href="/calendar"
+          href={href(null, byRole)}
           className="flex h-8 items-center rounded-lg px-2.5 text-sm font-medium text-ink-muted transition hover:bg-fill hover:text-ink"
         >
           This week

@@ -139,3 +139,42 @@ test("product sees who works on what across every pod, week by week, then opens 
   await page.getByRole("link", { name: "Calendar", exact: true }).click();
   await expect(page).toHaveURL(/\/pods\/velocity\/calendar$/);
 });
+
+test("product rearranges the sheet by role, with mobile people marked in Settings", async ({ page }) => {
+  await signInAs(page, "aman@delightree.com");
+  await page.goto("/settings");
+  const manish = page
+    .getByRole("region", { name: "Velocity" })
+    .getByRole("listitem")
+    .filter({ hasText: "Manish Bisht" });
+  await manish.getByLabel("Mobile").check();
+  await expect(page.getByText("Manish Bisht shows under Mobile on the bandwidth sheet.")).toBeVisible();
+
+  await page.goto("/calendar?from=2026-10-21");
+  await page.getByRole("link", { name: "By role" }).click();
+  await expect(page).toHaveURL(/\/calendar\?from=2026-10-19&by=role$/);
+  const role = (name: string) =>
+    page.locator("tbody").filter({ has: page.getByRole("columnheader", { name: new RegExp(`^${name} \\d+$`) }) });
+  await expect(role("Mobile").getByRole("row", { name: /^Manish Bisht/ })).toContainText("7d free");
+  await expect(role("Frontend").getByRole("row", { name: /^Manish Bisht/ })).toHaveCount(0);
+  await expect(
+    role("Backend")
+      .getByRole("row", { name: /^Rahul Saharan/ })
+      .getByLabel("16.5 of 7 days booked"),
+  ).toBeVisible();
+  // Someone in two pods shows once, with both pods' days.
+  const shadab = page.getByRole("row", { name: /^Shadab Anjum/ });
+  await expect(shadab).toHaveCount(1);
+  await expect(shadab).toContainText("Velocity and Support");
+  await expect(shadab).toContainText("7d free");
+
+  // Moving through the weeks keeps the grouping, and By pod goes back.
+  await page.getByRole("link", { name: "Later weeks" }).click();
+  await expect(page).toHaveURL(/\/calendar\?from=2026-11-30&by=role$/);
+  await page.getByRole("link", { name: "By pod" }).click();
+  await expect(page).toHaveURL(/\/calendar\?from=2026-11-30$/);
+
+  await page.goto("/settings");
+  await manish.getByLabel("Mobile").uncheck();
+  await expect(page.getByText("Manish Bisht shows under Frontend on the bandwidth sheet.")).toBeVisible();
+});

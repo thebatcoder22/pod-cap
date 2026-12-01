@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { jiraSettings, sprints } from "@/db/schema";
+import { jiraSettings, sprints, type Skill } from "@/db/schema";
 import { isoDay } from "@/lib/format";
 import { getCapacitySheet } from "./capacity";
 import { mondayOf, planWeeks } from "./planning";
@@ -35,19 +35,41 @@ export async function getBandwidth(from: string) {
   const runs = planWeeks(from, BANDWIDTH_WEEKS, all);
   const shown = all.filter((s) => runs.some((r) => r.sprint?.id === s.id));
 
-  // Per pod, per sprint id, per person id: what they work on.
-  const cells = await Promise.all(
+  // Per pod, per sprint id, per person id: their load.
+  const loads = await Promise.all(
     pods.map(async (page) => {
       const bySprint = await Promise.all(
         shown.map(async (sprint) => {
           const view = await getSprintView(page.pod.jiraPodOptionId, String(sprint.id));
           const { load } = await getCapacitySheet(page, sprint, view.tickets);
-          return [sprint.id, new Map(load.people.map((p) => [p.id, cell(p, settings?.site ?? null)]))] as const;
+          return [sprint.id, new Map(load.people.map((p) => [p.id, p]))] as const;
         }),
       );
       return new Map(bySprint);
     }),
   );
+  const site = settings?.site ?? null;
+  // One per run of weeks, null where there is no sprint: a person's sprint over the pods `at`.
+  const sprintsOf = (id: number, at: number[]) =>
+    runs.map((r) => {
+      const mine = r.sprint ? at.flatMap((i) => loads[i].get(r.sprint!.id)?.get(id) ?? []) : [];
+      return mine.length ? cell(merge(mine), site) : null;
+    });
+  const row = (m: { id: number; name: string }, at: number[]) => {
+    const sprints = sprintsOf(m.id, at);
+    return { id: m.id, name: m.name, sprints, spans: spansOf(sprints) };
+  };
+
+  // Everyone once, in their role, with all of their pods' work and days: someone in two pods is whole here.
+  const everyone = new Map<number, { member: PodPage["members"][number]; at: number[] }>();
+  pods.forEach((page, i) =>
+    page.members.forEach((m) => {
+      const seen = everyone.get(m.id) ?? { member: m, at: [] };
+      seen.at.push(i);
+      everyone.set(m.id, seen);
+    }),
+  );
+  const people = [...everyone.values()].sort((a, b) => a.member.name.localeCompare(b.member.name, "en"));
 
   return {
     from,
@@ -55,15 +77,33 @@ export async function getBandwidth(from: string) {
     pods: pods.map((page, i) => ({
       name: page.pod.name,
       slug: page.pod.slug,
-      people: page.members
-        .map((m) => ({
-          id: m.id,
-          name: m.name,
-          // One per run of weeks; null where there is no sprint.
-          sprints: runs.map((r) => (r.sprint ? (cells[i].get(r.sprint.id)?.get(m.id) ?? null) : null)),
-        }))
-        .map((m) => ({ ...m, spans: spansOf(m.sprints) })),
+      people: page.members.map((m) => row(m, [i])),
     })),
+    roles: ROLES.map((role) => ({
+      name: role,
+      people: people
+        .filter(({ member }) => roleOf(member) === role)
+        .map(({ member, at }) => ({ ...row(member, at), pods: at.map((i) => pods[i].pod.name) })),
+    })).filter((r) => r.people.length > 0),
+  };
+}
+
+/** The bandwidth sheet's role groups, in order. Mobile is FE by skill; the rest follow the main skill. */
+export const ROLES = ["Frontend", "Backend", "Mobile", "Data", "AI", "DevOps"] as const;
+export type Role = (typeof ROLES)[number];
+export const roleOf = (p: { mainSkill: Skill; mobile: boolean }): Role =>
+  p.mobile ? "Mobile" : p.mainSkill === "FE" ? "Frontend" : p.mainSkill === "BE" ? "Backend" : p.mainSkill;
+
+/** One person's load from each of their pods as one: their tickets once, their items, and their days added up. */
+function merge([first, ...rest]: Person[]): Person {
+  if (!rest.length) return first;
+  const all = [first, ...rest];
+  return {
+    ...first,
+    tickets: [...new Map(all.flatMap((p) => p.tickets).map((t) => [t.key, t])).values()],
+    items: all.flatMap((p) => p.items),
+    calendarDays: all.reduce((n, p) => n + p.calendarDays, 0),
+    capacity: all.reduce((n, p) => n + p.capacity, 0),
   };
 }
 

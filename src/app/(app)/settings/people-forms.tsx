@@ -9,9 +9,10 @@ import {
   confirmJiraAccountAction,
   movePersonAction,
   removePersonAction,
+  setMobileAction,
   setShareAction,
 } from "./actions";
-import { ghostDanger, input, list, Live, plural, row, secondary, select } from "./form-ui";
+import { focus, ghostDanger, input, list, Live, plural, row, secondary, select } from "./form-ui";
 
 // Who is in which pod, and who they are in Jira.
 
@@ -156,9 +157,10 @@ export function Members({ rows, pods }: { rows: PeopleAdmin["members"]; pods: Pe
   const [added, addTo, adding] = useActionState(addToPodAction, null);
   const [shared, share, sharing] = useActionState(setShareAction, null);
   const [removed, remove, removing] = useActionState(removePersonAction, null);
+  const [flagged, flag, flagging] = useActionState(setMobileAction, null);
   return (
     <>
-      <Live states={[moved, added, shared, removed]} />
+      <Live states={[moved, added, shared, removed, flagged]} />
       {pods.map((pod) => {
         const members = rows.filter((m) => m.pod.id === pod.id);
         return (
@@ -189,6 +191,26 @@ export function Members({ rows, pods }: { rows: PeopleAdmin["members"]; pods: Pe
                         {m.alsoIn && ` - also in ${m.alsoIn.name}`}
                       </p>
                     </div>
+                    {m.mainSkill === "FE" && (
+                      // Saves on change. Keyed by the saved value, so the box shows it again after each save.
+                      <form key={String(m.mobile)} action={flag}>
+                        <input type="hidden" name="personId" value={m.id} />
+                        <label
+                          className="flex h-9 cursor-pointer items-center gap-2 text-sm text-ink-muted"
+                          title="Works on the mobile app: FE by skill, Mobile on the bandwidth sheet's role view"
+                        >
+                          <input
+                            name="mobile"
+                            type="checkbox"
+                            defaultChecked={m.mobile}
+                            disabled={flagging}
+                            onChange={(e) => e.currentTarget.form?.requestSubmit()}
+                            className={`size-4 accent-accent ${focus}`}
+                          />
+                          Mobile
+                        </label>
+                      </form>
+                    )}
                     {m.alsoIn && (
                       // Saves on Enter or on leaving the field, like leave and proficiency. Keyed by the saved share,
                       // so the field shows it again after each save.
