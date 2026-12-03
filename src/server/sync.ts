@@ -14,6 +14,8 @@ import {
   type SnapshotKind,
   type StatusCategory,
 } from "@/db/schema";
+import { syncCalendarLeave } from "./calendar-leave";
+import type { MakeCalendarClient } from "./google-calendar";
 import { createJiraClient, JiraError, type JiraField, type JiraIssue, type MakeJiraClient } from "./jira-client";
 import { linkJiraAccounts } from "./people";
 import { ForbiddenError } from "./permissions";
@@ -89,12 +91,19 @@ export async function syncNow(viewer: Viewer | null, makeClient?: MakeJiraClient
 }
 
 /**
- * Pulls every sprint on the board and every plannable DTP and AS ticket and epic, replacing the previous copy.
+ * Pulls every sprint on the board and every plannable DTP and AS ticket and epic, replacing the previous copy,
+ * then everyone's Out of office from Google Calendar, which goes ahead even when Jira fails.
  * Shared by the daily cron and "Sync with Jira". Returns "skipped" when another sync holds the lock.
  * A sprint seen going from future to active gets a start snapshot for every pod, and one seen closing a close one.
  */
-export async function runSync(makeClient: MakeJiraClient = createJiraClient): Promise<SyncResult> {
+export async function runSync(
+  makeClient: MakeJiraClient = createJiraClient,
+  makeCalendar?: MakeCalendarClient,
+): Promise<SyncResult> {
   const { result, runId, changes } = await pullAndDiff(makeClient);
+  if (result.status === "skipped") return result;
+  // Before the snapshots, so a sprint's start snapshot has its leave.
+  const calendar = await syncCalendarLeave(makeCalendar);
   // Snapshots read the synced data, so they wait until it is committed. The next sync sees no change to retry
   // a failed one, so it is reported, and the admin takes it on the pod's Trends page.
   const missed: string[] = [];
@@ -102,8 +111,14 @@ export async function runSync(makeClient: MakeJiraClient = createJiraClient): Pr
     const failed = await snapshotAllPods(sprint.id, kind);
     if (failed.length) missed.push(`the ${kind} snapshot of ${sprint.name} for ${failed.join(", ")}`);
   }
-  if (!missed.length) return result;
-  const error = `Synced, but ${missed.join(" and ")} failed. The admin can take it on the pod's Trends page.`;
+  if (!missed.length && !calendar) return result;
+  const error = [
+    result.status === "failed" && result.error,
+    missed.length && `Synced, but ${missed.join(" and ")} failed. The admin can take it on the pod's Trends page.`,
+    calendar && `Leave from Google Calendar was not updated: ${calendar}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
   await db.update(syncRuns).set({ status: "failed", error }).where(eq(syncRuns.id, runId!));
   return { status: "failed", error };
 }

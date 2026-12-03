@@ -9,6 +9,7 @@ import {
   confirmJiraAccount,
   movePerson,
   removePerson,
+  setEmail,
   setMobile,
   setShare,
 } from "@/server/people";
@@ -190,5 +191,12 @@ export async function setMobileAction(_: ActionState, form: FormData) {
     return mobile
       ? `${name} shows under Mobile on the bandwidth sheet.`
       : `${name} shows under Frontend on the bandwidth sheet.`;
+  });
+}
+
+export async function setEmailAction(_: ActionState, form: FormData) {
+  return run(async () => {
+    const { name, email } = await setEmail(await getViewer(), intField(form, "personId"), text(form, "email"));
+    return email ? `${name}'s leave is read from ${email}'s Google Calendar.` : `${name} has no email now.`;
   });
 }

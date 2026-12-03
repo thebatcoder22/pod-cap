@@ -201,6 +201,20 @@ export const leave = pgTable(
   ],
 );
 
+// Days a person is out of office by their Google Calendar, one row per weekday, a full or a half day. Replaced for
+// the synced window on each sync; a sprint's leave is the larger of these days in it and what its lead entered.
+export const calendarLeave = pgTable(
+  "calendar_leave",
+  {
+    personId: integer("person_id")
+      .notNull()
+      .references(() => people.id),
+    day: date("day").notNull(),
+    days: numeric("days", { precision: 2, scale: 1, mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.personId, t.day] }), check("calendar_leave_days", sql`${t.days} in (0.5, 1)`)],
+);
+
 export const manualItemKind = pgEnum("manual_item_kind", ["work", "placeholder"]);
 
 // Work Jira does not hold (support, interviews) and placeholders for work not ticketed yet.

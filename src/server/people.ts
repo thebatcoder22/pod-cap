@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, notExists, sql } from "drizzle-orm";
 import { db, type Db } from "@/db";
 import { people, podMembers, pods, proficiencies, SKILLS, tickets, type JiraUser, type Skill } from "@/db/schema";
+import { isDelightreeEmail, normalizeEmail } from "./access";
 import { assertAdmin, assertCanEditPod } from "./permissions";
 import { ValidationError } from "./settings";
 import type { Viewer } from "./viewer";
@@ -68,14 +69,29 @@ function matchPeople(all: Person[], users: JiraUser[]) {
   return { sure, candidates };
 }
 
-/** Run by every sync: links the people a Jira account can be matched to for sure. Never changes a link. */
+/**
+ * Run by every sync: links the people a Jira account can be matched to for sure, and gives a linked person with
+ * no email the one Jira shows for their account, when it shows one. Never changes a link or an email.
+ */
 export async function linkJiraAccounts(tx: Tx) {
-  const { sure } = matchPeople(await tx.select().from(people), [...(await jiraUsers(tx)).values()]);
+  const [all, users] = await Promise.all([tx.select().from(people), jiraUsers(tx)]);
+  const { sure } = matchPeople(all, [...users.values()]);
   for (const [id, jiraAccountId] of sure) {
     await tx
       .update(people)
       .set({ jiraAccountId })
       .where(and(eq(people.id, id), isNull(people.jiraAccountId)));
+  }
+  const taken = new Set(all.flatMap((p) => (p.email ? [p.email] : [])));
+  for (const p of all) {
+    const account = p.jiraAccountId ?? sure.get(p.id);
+    const email = account && users.get(account)?.emailAddress?.toLowerCase();
+    if (p.email || !email || taken.has(email)) continue;
+    taken.add(email);
+    await tx
+      .update(people)
+      .set({ email })
+      .where(and(eq(people.id, p.id), isNull(people.email)));
   }
 }
 
@@ -93,6 +109,8 @@ export type PeopleAdmin = {
     name: string;
     mainSkill: Skill;
     mobile: boolean;
+    /** Their Google account: what their Out of office is read from. */
+    email: string | null;
     /** Leads this pod. */
     isLead: boolean;
     pod: { id: number; name: string };
@@ -156,6 +174,7 @@ export async function getPeopleAdmin(viewer: Viewer | null): Promise<PeopleAdmin
               name: p.name,
               mainSkill: p.mainSkill,
               mobile: p.mobile,
+              email: p.email,
               isLead: pod.leadPersonId === p.id,
               pod: { id: pod.id, name: pod.name },
               share: here.share,
@@ -178,6 +197,21 @@ export async function confirmJiraAccount(viewer: Viewer | null, personId: number
   const user = await unlinkedJiraUser(accountId, person.id);
   await db.update(people).set({ jiraAccountId: user.accountId }).where(eq(people.id, person.id));
   return { name: person.name, jira: user.displayName };
+}
+
+/** Sets someone's Google account email, which their Out of office is read from. Empty clears it. */
+export async function setEmail(viewer: Viewer | null, personId: number, raw: string) {
+  assertAdmin(viewer);
+  const person = await activePerson(personId);
+  const email = normalizeEmail(raw) || null;
+  // Calendar is read through the Delightree Workspace, so only its accounts can be read.
+  if (email && !isDelightreeEmail(email)) throw new ValidationError("Enter their @delightree.com address.");
+  if (email) {
+    const [other] = await db.select({ id: people.id, name: people.name }).from(people).where(eq(people.email, email));
+    if (other && other.id !== person.id) throw new ValidationError(`${other.name} already has ${email}.`);
+  }
+  await db.update(people).set({ email }).where(eq(people.id, person.id));
+  return { name: person.name, email };
 }
 
 /** Marks someone as working on the mobile app, or not. Only FE people can be: mobile work is estimated as FE. */

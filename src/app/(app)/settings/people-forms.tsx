@@ -9,6 +9,7 @@ import {
   confirmJiraAccountAction,
   movePersonAction,
   removePersonAction,
+  setEmailAction,
   setMobileAction,
   setShareAction,
 } from "./actions";
@@ -158,9 +159,10 @@ export function Members({ rows, pods }: { rows: PeopleAdmin["members"]; pods: Pe
   const [shared, share, sharing] = useActionState(setShareAction, null);
   const [removed, remove, removing] = useActionState(removePersonAction, null);
   const [flagged, flag, flagging] = useActionState(setMobileAction, null);
+  const [mailed, mail, mailing] = useActionState(setEmailAction, null);
   return (
     <>
-      <Live states={[moved, added, shared, removed, flagged]} />
+      <Live states={[moved, added, shared, removed, flagged, mailed]} />
       {pods.map((pod) => {
         const members = rows.filter((m) => m.pod.id === pod.id);
         return (
@@ -190,6 +192,28 @@ export function Members({ rows, pods }: { rows: PeopleAdmin["members"]; pods: Pe
                           : "Not linked to Jira yet"}
                         {m.alsoIn && ` - also in ${m.alsoIn.name}`}
                       </p>
+                      {/* Saves on Enter or on leaving the field, like the share. Keyed by the saved email. */}
+                      <form key={m.email ?? ""} action={mail}>
+                        <input type="hidden" name="personId" value={m.id} />
+                        <input
+                          name="email"
+                          type="email"
+                          defaultValue={m.email ?? ""}
+                          placeholder="Email, for Calendar leave"
+                          disabled={mailing}
+                          title={`${m.name}'s Google account: their Out of office in Google Calendar counts as leave`}
+                          aria-label={`Email of ${m.name}`}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter") return;
+                            e.preventDefault();
+                            e.currentTarget.blur();
+                          }}
+                          onBlur={(e) => {
+                            if (e.target.value.trim() !== e.target.defaultValue) e.target.form?.requestSubmit();
+                          }}
+                          className={`${input} mt-2 h-8 w-64 max-w-full text-xs`}
+                        />
+                      </form>
                     </div>
                     {m.mainSkill === "FE" && (
                       // Saves on change. Keyed by the saved value, so the box shows it again after each save.

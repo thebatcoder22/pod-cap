@@ -167,6 +167,7 @@ export function Sheet({ sheet, sprintId, canEdit }: { sheet: CapacitySheet; spri
                 <td className="py-2.5 pr-3 text-right">
                   {canEdit ? (
                     <CellInput
+                      key={p.leave}
                       action={setLeaveAction}
                       fields={{ personId: p.id, sprintId }}
                       name="days"
@@ -182,6 +183,14 @@ export function Sheet({ sheet, sprintId, canEdit }: { sheet: CapacitySheet; spri
                     <span className={`${skillCell} border-transparent ${p.leave ? "" : "text-ink-faint"}`}>
                       {p.leave} d
                     </span>
+                  )}
+                  {p.fromCalendar > 0 && (
+                    <p
+                      className="mt-0.5 pr-1.5 text-xs whitespace-nowrap text-ink-faint tabular-nums"
+                      title="Out of office in Google Calendar. Leave is the larger of this and what the lead enters."
+                    >
+                      {p.fromCalendar} d from Calendar
+                    </p>
                   )}
                 </td>
                 <td

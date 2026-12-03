@@ -1,9 +1,10 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, between, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { leave, sprints } from "@/db/schema";
+import { calendarLeave, leave, sprints } from "@/db/schema";
 import { listManualItems } from "./manual-items";
 import { activePerson, assertCanEditPerson, linkedPeopleOutside } from "./people";
 import { planCapacity, planCommitment, planLoad, planManualItems, workingDays } from "./planning";
+import { sprintDays } from "./planning-days";
 import type { PodPage } from "./pods";
 import { getPlanningSettings, ValidationError } from "./settings";
 import { getTicketsElsewhere, type SprintView } from "./sprints";
@@ -20,13 +21,20 @@ export type CapacitySheet = Awaited<ReturnType<typeof getCapacitySheet>>;
  */
 export async function getCapacitySheet(page: PodPage, sprint: Sprint, tickets: SprintView["tickets"]) {
   const ids = page.members.map((m) => m.id);
-  const [settings, rows, others, items, elsewhere] = await Promise.all([
+  const days = sprintDays(sprint);
+  const [settings, rows, away, others, items, elsewhere] = await Promise.all([
     getPlanningSettings(),
     ids.length
       ? db
           .select()
           .from(leave)
           .where(and(eq(leave.sprintId, sprint.id), inArray(leave.personId, ids)))
+      : [],
+    ids.length && days.length
+      ? db
+          .select()
+          .from(calendarLeave)
+          .where(and(inArray(calendarLeave.personId, ids), between(calendarLeave.day, days[0], days.at(-1)!)))
       : [],
     linkedPeopleOutside(page.pod.id),
     listManualItems(page.pod.id, sprint.id),
@@ -38,6 +46,9 @@ export async function getCapacitySheet(page: PodPage, sprint: Sprint, tickets: S
     sprint,
     people: page.members,
     leave: new Map(rows.map((r) => [r.personId, r.days])),
+    calendarLeave: new Map(
+      [...Map.groupBy(away, (r) => r.personId)].map(([id, rs]) => [id, new Map(rs.map((r) => [r.day, r.days]))]),
+    ),
     holidays: settings.holidays,
     focusFactor: settings.focusPercent / 100,
   });

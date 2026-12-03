@@ -24,8 +24,8 @@ const STEP = 6;
 /** Epics shown per cell before the rest fold into "+N more". */
 const SHOWN = 3;
 const label = (d: string) => day(new Date(`${d}T00:00:00Z`));
-/** 4.5, 7, never 4.50. */
-const n = (d: number) => Number(d.toFixed(1));
+/** 4.5, 7, never 4.50; 4.55 is 4.6, which toFixed gets wrong for floats like it. */
+const n = (d: number) => Math.round((d + Number.EPSILON) * 10) / 10;
 
 export default function BandwidthPage({ searchParams }: PageProps<"/calendar">) {
   return (

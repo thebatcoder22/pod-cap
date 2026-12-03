@@ -16,8 +16,10 @@ type Member = { id: number; mainSkill: Skill; share: number };
 export type PlanningInput<P extends Member> = {
   sprint: { startDate: Date | null; endDate: Date | null };
   people: P[];
-  /** Leave days by person id, in half-day steps. */
+  /** Leave days its lead entered, by person id, in half-day steps. */
   leave: Map<number, number>;
+  /** Out of office days from Google Calendar, by person id, then YYYY-MM-DD: 1 or 0.5. */
+  calendarLeave: Map<number, Map<string, number>>;
   /** Every company holiday, as YYYY-MM-DD. */
   holidays: { date: string; name: string }[];
   /** 0.7 for 70%. */
@@ -29,7 +31,8 @@ export type Capacity<P> = {
   workingDays: number;
   /** Holidays on those working days, in date order. */
   holidays: { date: string; name: string }[];
-  people: (P & { leave: number; capacity: number })[];
+  /** `leave` is what counts: the larger of what the lead entered and `fromCalendar`. */
+  people: (P & { leave: number; fromCalendar: number; capacity: number })[];
   /** Each skill's capacity is the sum over the people whose main skill it is. */
   skills: {
     skill: Skill;
@@ -44,16 +47,25 @@ export type Capacity<P> = {
 
 /**
  * Capacity = (working days - leave - holidays) x focus factor, never below zero. Someone in two pods brings each
- * the share of it that pod plans with.
+ * the share of it that pod plans with. Leave is the larger of what the lead entered and the person's Out of office
+ * days in the sprint, less holidays: Calendar is usually right, and the lead can add what someone never put there.
  */
 export function planCapacity<P extends Member>(input: PlanningInput<P>): Capacity<P> {
   const days = sprintDays(input.sprint);
   const holidays = input.holidays.filter((h) => days.includes(h.date)).toSorted((a, b) => a.date.localeCompare(b.date));
   const available = days.length - holidays.length;
 
+  const open = days.filter((d) => !holidays.some((h) => h.date === d));
   const people = input.people.map((p) => {
-    const leave = input.leave.get(p.id) ?? 0;
-    return { ...p, leave, capacity: round((Math.max(0, available - leave) * input.focusFactor * p.share) / 100) };
+    const away = input.calendarLeave.get(p.id);
+    const fromCalendar = open.reduce((sum, d) => sum + (away?.get(d) ?? 0), 0);
+    const leave = Math.max(input.leave.get(p.id) ?? 0, fromCalendar);
+    return {
+      ...p,
+      leave,
+      fromCalendar,
+      capacity: round((Math.max(0, available - leave) * input.focusFactor * p.share) / 100),
+    };
   });
   const skills = podSkills(input.people).map((skill) => {
     const of = people.filter((p) => p.mainSkill === skill);
