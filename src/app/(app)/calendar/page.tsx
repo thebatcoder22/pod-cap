@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AirplaneTiltIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { Filters } from "./filters";
+import { TicketSheet } from "./tickets";
 import { CapacityBar, rise } from "@/app/(app)/pods/[slug]/pod-ui";
 import { day, isoDay } from "@/lib/format";
 import {
@@ -49,12 +50,13 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
   const [{ from, by, people, pod }] = await Promise.all([searchParams, requireViewer()]);
   const sheet = await getBandwidth(bandwidthFrom(typeof from === "string" ? from : undefined));
   const byRole = by === "role";
+  const tickets = by === "tickets";
   const all: Group[] = byRole
     ? sheet.roles.map((r) => ({ key: r.name, name: r.name, people: r.people }))
     : sheet.pods.map((p) => ({ key: p.slug, name: p.name, calendar: `/pods/${p.slug}/calendar`, people: p.people }));
   const view: View = {
     from: sheet.from,
-    byRole,
+    by: byRole ? "role" : tickets ? "tickets" : "pod",
     people: typeof people === "string" ? people : "",
     pod: typeof pod === "string" ? pod : "",
   };
@@ -81,158 +83,167 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
   return (
     <div {...rise(1)}>
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-start gap-3">
-            <WeekNav view={view} thisWeek={thisWeek} />
-            <Filters
-              pods={sheet.pods.map((p) => ({ slug: p.slug, name: p.name }))}
-              people={sheet.roles
-                .flatMap((r) => r.people)
-                .map((m) => ({ id: m.id, name: m.name }))
-                .sort((a, b) => a.name.localeCompare(b.name))}
-            />
-          </div>
-          <GroupBy view={view} />
+        <div className="flex flex-wrap items-start gap-2">
+          <WeekNav view={view} thisWeek={thisWeek} />
+          <Filters
+            pods={sheet.pods.map((p) => ({ slug: p.slug, name: p.name }))}
+            people={sheet.roles
+              .flatMap((r) => r.people)
+              .map((m) => ({ id: m.id, name: m.name }))
+              .sort((a, b) => a.name.localeCompare(b.name))}
+          />
+          <ViewTabs view={view} />
         </div>
         {sheet.weeks.every((r) => !r.sprint) && (
           <p className="rounded-lg bg-fill px-3 py-2 text-sm text-ink-muted">
             No sprints in these weeks yet. A sprint shows here once it is on the DTP board in Jira, with its dates.
           </p>
         )}
-        {/* Scrolls both ways in itself, so the sprint header can stick to its top while the names stick to its left. */}
-        <div className="max-h-[calc(100dvh-5rem)] overflow-auto rounded-lg border border-line bg-surface shadow-card">
-          <table className="w-full min-w-[131rem] table-fixed border-separate border-spacing-0 text-xs [&_tbody:last-child_tr:last-child>*]:border-b-0">
-            <caption className="sr-only">
-              Bandwidth for the {BANDWIDTH_WEEKS} weeks from {label(sheet.from)}
-            </caption>
-            <colgroup>
-              <col className="w-44" />
-              {sheet.weeks
-                .flatMap((r) => r.weeks)
-                .map((w) => (
-                  <col key={w} />
-                ))}
-            </colgroup>
-            <thead className="sticky top-0 z-20">
-              <tr>
-                <th
-                  rowSpan={2}
-                  scope="col"
-                  className="sticky left-0 z-10 border-r border-b border-line bg-surface px-3 text-left font-medium text-ink-faint"
-                >
-                  Person
-                </th>
-                {sheet.weeks.map((r) => (
-                  <th
-                    key={r.weeks[0]}
-                    colSpan={r.weeks.length}
-                    scope="colgroup"
-                    className={`truncate border-r border-line px-3 pt-2.5 pb-1 text-left last:border-r-0 ${
-                      r.sprint ? "bg-surface font-medium text-ink" : "bg-sidebar font-normal text-ink-faint"
-                    }`}
-                  >
-                    {r.sprint?.name ?? "No sprint"}
-                  </th>
-                ))}
-              </tr>
-              <tr>
-                {sheet.weeks.map((r) =>
-                  r.weeks.map((w, i) => (
-                    <th
-                      key={w}
-                      scope="col"
-                      aria-label={`${w === thisWeek ? "This week, week" : "Week"} of ${label(w)}`}
-                      className={`border-b border-line px-3 pb-2 text-left font-normal tabular-nums ${
-                        i === r.weeks.length - 1 ? "border-r last:border-r-0" : ""
-                      } ${r.sprint ? "bg-surface" : "bg-sidebar"} ${w === thisWeek ? "font-medium text-accent" : "text-ink-faint"}`}
-                    >
-                      {/* A tick where each week after a sprint's first begins, so the dates read as columns. */}
-                      <span
-                        className={`-ml-3 flex h-4 items-center gap-1.5 pl-3 ${i > 0 ? "border-l border-line-strong" : ""}`}
-                      >
-                        {w === thisWeek && <span aria-hidden className="size-1.5 rounded-full bg-accent" />}
-                        {label(w)}
-                      </span>
-                    </th>
-                  )),
-                )}
-              </tr>
-            </thead>
-            {groups.length === 0 && (
-              <tbody>
-                <tr>
-                  <td colSpan={columns} className="px-3 py-10 text-center text-sm text-ink-muted">
-                    Nobody picked is in {podName ?? "this view"}.{" "}
-                    <Link
-                      href={href(view, { people: "", pod: "" })}
-                      className="font-medium text-accent hover:underline"
-                    >
-                      Show everyone
-                    </Link>
-                  </td>
-                </tr>
-              </tbody>
-            )}
-            {groups.map((pod) => (
-              <tbody key={pod.key}>
-                <tr>
-                  <th
-                    colSpan={columns}
-                    scope="colgroup"
-                    className="border-b border-line bg-sidebar px-0 py-0 text-left"
-                  >
-                    <span className="sticky left-0 inline-flex items-baseline gap-3 px-3 py-2">
-                      <span className="text-sm font-semibold text-ink">{pod.name}</span>
-                      {pod.calendar ? (
-                        <Link
-                          href={pod.calendar}
-                          className="font-normal text-ink-faint transition-colors hover:text-accent"
-                        >
-                          Calendar
-                        </Link>
-                      ) : (
-                        <span className="font-normal text-ink-faint tabular-nums">{pod.people.length}</span>
-                      )}
-                    </span>
-                  </th>
-                </tr>
-                {pod.people.length === 0 && (
+        {tickets ? (
+          <TicketSheet
+            sprints={sheet.tickets}
+            picked={picked}
+            pod={podName ? view.pod : null}
+            everyone={href(view, { people: "", pod: "" })}
+          />
+        ) : (
+          <>
+            {/* Scrolls both ways in itself, so the sprint header can stick to its top while the names stick to its left. */}
+            <div className="max-h-[calc(100dvh-5rem)] overflow-auto rounded-lg border border-line bg-surface shadow-card">
+              <table className="w-full min-w-[131rem] table-fixed border-separate border-spacing-0 text-xs [&_tbody:last-child_tr:last-child>*]:border-b-0">
+                <caption className="sr-only">
+                  Bandwidth for the {BANDWIDTH_WEEKS} weeks from {label(sheet.from)}
+                </caption>
+                <colgroup>
+                  <col className="w-44" />
+                  {sheet.weeks
+                    .flatMap((r) => r.weeks)
+                    .map((w) => (
+                      <col key={w} />
+                    ))}
+                </colgroup>
+                <thead className="sticky top-0 z-20">
                   <tr>
-                    <td colSpan={columns} className="border-b border-line px-3 py-3 text-ink-faint">
-                      Nobody in this pod yet.
-                    </td>
-                  </tr>
-                )}
-                {pod.people.map((person) => (
-                  <tr key={person.id}>
                     <th
-                      scope="row"
-                      className="sticky left-0 z-10 truncate border-r border-b border-line bg-surface px-3 py-2.5 text-left align-top text-sm font-medium text-ink"
+                      rowSpan={2}
+                      scope="col"
+                      className="sticky left-0 z-10 border-r border-b border-line bg-surface px-3 text-left font-medium text-ink-faint"
                     >
-                      <span className="block truncate">{person.name}</span>
-                      {person.pods && (
-                        <span className="block truncate text-xs font-normal text-ink-faint">
-                          {person.pods.join(" and ")}
-                        </span>
-                      )}
+                      Person
                     </th>
-                    <td colSpan={columns - 1} className="h-px border-b border-line p-0 align-top">
-                      <Timeline person={person} runs={sheet.weeks} max={max} />
-                    </td>
+                    {sheet.weeks.map((r) => (
+                      <th
+                        key={r.weeks[0]}
+                        colSpan={r.weeks.length}
+                        scope="colgroup"
+                        className={`truncate border-r border-line px-3 pt-2.5 pb-1 text-left last:border-r-0 ${
+                          r.sprint ? "bg-surface font-medium text-ink" : "bg-sidebar font-normal text-ink-faint"
+                        }`}
+                      >
+                        {r.sprint?.name ?? "No sprint"}
+                      </th>
+                    ))}
                   </tr>
+                  <tr>
+                    {sheet.weeks.map((r) =>
+                      r.weeks.map((w, i) => (
+                        <th
+                          key={w}
+                          scope="col"
+                          aria-label={`${w === thisWeek ? "This week, week" : "Week"} of ${label(w)}`}
+                          className={`border-b border-line px-3 pb-2 text-left font-normal tabular-nums ${
+                            i === r.weeks.length - 1 ? "border-r last:border-r-0" : ""
+                          } ${r.sprint ? "bg-surface" : "bg-sidebar"} ${w === thisWeek ? "font-medium text-accent" : "text-ink-faint"}`}
+                        >
+                          {/* A tick where each week after a sprint's first begins, so the dates read as columns. */}
+                          <span
+                            className={`-ml-3 flex h-4 items-center gap-1.5 pl-3 ${i > 0 ? "border-l border-line-strong" : ""}`}
+                          >
+                            {w === thisWeek && <span aria-hidden className="size-1.5 rounded-full bg-accent" />}
+                            {label(w)}
+                          </span>
+                        </th>
+                      )),
+                    )}
+                  </tr>
+                </thead>
+                {groups.length === 0 && (
+                  <tbody>
+                    <tr>
+                      <td colSpan={columns} className="px-3 py-10 text-center text-sm text-ink-muted">
+                        Nobody picked is in {podName ?? "this view"}.{" "}
+                        <Link
+                          href={href(view, { people: "", pod: "" })}
+                          className="font-medium text-accent hover:underline"
+                        >
+                          Show everyone
+                        </Link>
+                      </td>
+                    </tr>
+                  </tbody>
+                )}
+                {groups.map((pod) => (
+                  <tbody key={pod.key}>
+                    <tr>
+                      <th
+                        colSpan={columns}
+                        scope="colgroup"
+                        className="border-b border-line bg-sidebar px-0 py-0 text-left"
+                      >
+                        <span className="sticky left-0 inline-flex items-baseline gap-3 px-3 py-2">
+                          <span className="text-sm font-semibold text-ink">{pod.name}</span>
+                          {pod.calendar ? (
+                            <Link
+                              href={pod.calendar}
+                              className="font-normal text-ink-faint transition-colors hover:text-accent"
+                            >
+                              Calendar
+                            </Link>
+                          ) : (
+                            <span className="font-normal text-ink-faint tabular-nums">{pod.people.length}</span>
+                          )}
+                        </span>
+                      </th>
+                    </tr>
+                    {pod.people.length === 0 && (
+                      <tr>
+                        <td colSpan={columns} className="border-b border-line px-3 py-3 text-ink-faint">
+                          Nobody in this pod yet.
+                        </td>
+                      </tr>
+                    )}
+                    {pod.people.map((person) => (
+                      <tr key={person.id}>
+                        <th
+                          scope="row"
+                          className="sticky left-0 z-10 truncate border-r border-b border-line bg-surface px-3 py-2.5 text-left align-top text-sm font-medium text-ink"
+                        >
+                          <span className="block truncate">{person.name}</span>
+                          {person.pods && (
+                            <span className="block truncate text-xs font-normal text-ink-faint">
+                              {person.pods.join(" and ")}
+                            </span>
+                          )}
+                        </th>
+                        <td colSpan={columns - 1} className="h-px border-b border-line p-0 align-top">
+                          <Timeline person={person} runs={sheet.weeks} max={max} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
                 ))}
-              </tbody>
-            ))}
-          </table>
-        </div>
-        <p className="max-w-3xl text-xs text-ink-faint">
-          Days booked of plannable days in each sprint, after leave, holidays and the focus factor. Leave is from Google
-          Calendar Out of office or what the pod entered, whichever is more.{" "}
-          {byRole
-            ? "Each person shows once, with the work and days of all of their pods. Mobile is set per person in Settings."
-            : "Someone in two pods shows in each, with that pod's share of their days and work."}{" "}
-          Hover an epic for its tickets.
-        </p>
+              </table>
+            </div>
+            <p className="max-w-3xl text-xs text-ink-faint">
+              Days booked of plannable days in each sprint, after leave, holidays and the focus factor. Leave is from
+              Google Calendar Out of office or what the pod entered, whichever is more.{" "}
+              {byRole
+                ? "Each person shows once, with the work and days of all of their pods. Mobile is set per person in Settings."
+                : "Someone in two pods shows in each, with that pod's share of their days and work."}{" "}
+              Hover an epic for its tickets.
+            </p>
+          </>
+        )}
       </div>
     </div>
   );
@@ -376,14 +387,14 @@ function Epic({ work: w, className = "", style }: { work: Span; className?: stri
 }
 
 /** What the sheet shows: the weeks from `from`, by pod or by role, narrowed to the people picked and one pod. */
-type View = { from: string | null; byRole: boolean; people: string; pod: string };
+type View = { from: string | null; by: "pod" | "role" | "tickets"; people: string; pod: string };
 
 /** The sheet's address for `view`, with `change` on top; a null `from` is this week. */
 const href = (view: View, change: Partial<View>) => {
-  const { from, byRole, people, pod } = { ...view, ...change };
+  const { from, by, people, pod } = { ...view, ...change };
   const q = new URLSearchParams({
     ...(from && { from }),
-    ...(byRole && { by: "role" }),
+    ...(by !== "pod" && { by }),
     ...(people && { people }),
     ...(pod && { pod }),
   })
@@ -392,46 +403,56 @@ const href = (view: View, change: Partial<View>) => {
   return q ? `/calendar?${q}` : "/calendar";
 };
 
-function GroupBy({ view }: { view: View }) {
-  const { byRole } = view;
-  const tab = (on: boolean) =>
-    `flex h-7 items-center rounded-md px-2.5 text-sm font-medium transition ${
-      on ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:text-ink"
-    }`;
+const VIEWS = [
+  { by: "pod", label: "By pod" },
+  { by: "role", label: "By role" },
+  { by: "tickets", label: "Tickets" },
+] as const;
+
+/** People by pod or by role, or the sprints' tickets with their devs. */
+function ViewTabs({ view }: { view: View }) {
   return (
-    <nav aria-label="Group people" className="flex rounded-lg bg-fill p-0.5">
-      <Link href={href(view, { byRole: false })} aria-current={!byRole ? "page" : undefined} className={tab(!byRole)}>
-        By pod
-      </Link>
-      <Link href={href(view, { byRole: true })} aria-current={byRole ? "page" : undefined} className={tab(byRole)}>
-        By role
-      </Link>
+    <nav aria-label="View" className="ml-auto flex h-9 items-center rounded-lg bg-fill p-1">
+      {VIEWS.map(({ by, label }) => (
+        <Link
+          key={by}
+          href={href(view, { by })}
+          aria-current={view.by === by ? "page" : undefined}
+          className={`flex h-7 items-center rounded-md px-3 text-sm font-medium transition active:scale-[0.97] ${
+            view.by === by ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:text-ink"
+          }`}
+        >
+          {label}
+        </Link>
+      ))}
     </nav>
   );
 }
 
 function WeekNav({ view, thisWeek }: { view: View; thisWeek: string }) {
   const from = view.from!;
-  const button =
-    "grid size-8 place-items-center rounded-lg border border-line bg-surface text-ink-muted shadow-card transition hover:text-ink active:scale-[0.96]";
   const last = shiftWeeks(from, BANDWIDTH_WEEKS - 1);
+  const step =
+    "grid h-full w-9 place-items-center text-ink-muted transition hover:bg-fill hover:text-ink active:scale-[0.94]";
   return (
-    <div className="flex items-center gap-2">
-      <Link href={href(view, { from: shiftWeeks(from, -STEP) })} className={button}>
-        <CaretLeftIcon size={14} aria-hidden />
-        <span className="sr-only">Earlier weeks</span>
-      </Link>
-      <h2 className="min-w-40 text-center text-sm font-medium tabular-nums">
-        {label(from)} - {label(isoDay(new Date(Date.parse(last) + 4 * DAY_MS)))}
-      </h2>
-      <Link href={href(view, { from: shiftWeeks(from, STEP) })} className={button}>
-        <CaretRightIcon size={14} aria-hidden />
-        <span className="sr-only">Later weeks</span>
-      </Link>
+    <div className="flex items-center gap-1">
+      <div className="flex h-9 items-stretch overflow-hidden rounded-lg border border-line bg-surface shadow-card">
+        <Link href={href(view, { from: shiftWeeks(from, -STEP) })} className={step}>
+          <CaretLeftIcon size={14} aria-hidden />
+          <span className="sr-only">Earlier weeks</span>
+        </Link>
+        <h2 className="flex min-w-36 items-center justify-center border-x border-line px-3 text-sm font-medium tabular-nums">
+          {label(from)} - {label(isoDay(new Date(Date.parse(last) + 4 * DAY_MS)))}
+        </h2>
+        <Link href={href(view, { from: shiftWeeks(from, STEP) })} className={step}>
+          <CaretRightIcon size={14} aria-hidden />
+          <span className="sr-only">Later weeks</span>
+        </Link>
+      </div>
       {from !== thisWeek && (
         <Link
           href={href(view, { from: null })}
-          className="flex h-8 items-center rounded-lg px-2.5 text-sm font-medium text-ink-muted transition hover:bg-fill hover:text-ink"
+          className="flex h-9 items-center rounded-lg px-2.5 text-sm font-medium text-ink-muted transition hover:bg-fill hover:text-ink"
         >
           This week
         </Link>

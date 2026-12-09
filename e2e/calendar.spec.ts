@@ -230,3 +230,29 @@ test("product picks a few people to see side by side, and narrows the sheet to o
   await expect(page.getByRole("columnheader", { name: /^Velocity/ })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /^Shadab Anjum/ })).toHaveCount(1);
 });
+
+test("product sees each sprint's tickets with their FE, BE and mobile devs, for the people picked", async ({
+  page,
+}) => {
+  await signInAs(page, "aman@delightree.com");
+  await page.goto("/calendar?from=2026-10-21");
+  await page.getByRole("link", { name: "Tickets" }).click();
+  await expect(page).toHaveURL(/by=tickets/);
+  for (const name of ["Ticket", "FE dev", "BE dev", "Mobile dev"])
+    await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /^Oct Spint 2/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Tickets" })).toHaveAttribute("aria-current", "page");
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: "test-results/bandwidth-tickets.png", fullPage: true });
+
+  // Picking someone keeps only their tickets, and the tab stays as the weeks move.
+  const search = page.getByRole("combobox", { name: "Show people" });
+  await search.fill("sahar");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/by=tickets.*people=\d+/);
+  const rows = page.locator("tbody tr:has(td)");
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) await expect(row).toContainText("Rahul Saharan");
+  await page.getByRole("link", { name: "Later weeks" }).click();
+  await expect(page).toHaveURL(/by=tickets/);
+});

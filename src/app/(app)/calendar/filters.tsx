@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 
 type Option = { id: number; name: string };
 
@@ -49,7 +49,7 @@ export function Filters({ pods, people }: { pods: { slug: string; name: string }
   };
 
   const field =
-    "rounded-lg border border-line-strong bg-surface text-sm shadow-card transition focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent";
+    "rounded-lg border border-line bg-surface text-sm shadow-card transition focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent";
   return (
     <div
       role="search"
@@ -59,7 +59,7 @@ export function Filters({ pods, people }: { pods: { slug: string; name: string }
       <div className="relative">
         <div
           onClick={() => input.current?.focus()}
-          className={`${field} flex min-h-8 w-72 flex-wrap items-center gap-1 py-1 pr-1 pl-2.5`}
+          className={`${field} flex min-h-9 w-64 flex-wrap items-center gap-1 py-1.5 pr-1.5 pl-3`}
         >
           <MagnifyingGlassIcon size={14} aria-hidden className="shrink-0 text-ink-faint" />
           {picked.map((p) => (
@@ -150,19 +150,26 @@ export function Filters({ pods, people }: { pods: { slug: string; name: string }
           </ul>
         )}
       </div>
-      <select
-        aria-label="Filter by pod"
-        value={pod}
-        onChange={(e) => go({ pod: e.target.value })}
-        className={`${field} h-8 pr-8 pl-2.5 font-medium hover:bg-fill ${pod ? "text-ink" : "text-ink-muted"}`}
-      >
-        <option value="">All pods</option>
-        {pods.map((p) => (
-          <option key={p.slug} value={p.slug}>
-            {p.name}
-          </option>
-        ))}
-      </select>
+      <span className="relative">
+        <select
+          aria-label="Filter by pod"
+          value={pod}
+          onChange={(e) => go({ pod: e.target.value })}
+          className={`${field} h-9 min-w-32 cursor-pointer appearance-none pr-9 pl-3 font-medium hover:bg-fill ${pod ? "text-ink" : "text-ink-muted"}`}
+        >
+          <option value="">All pods</option>
+          {pods.map((p) => (
+            <option key={p.slug} value={p.slug}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <CaretDownIcon
+          size={12}
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-faint"
+        />
+      </span>
     </div>
   );
 }

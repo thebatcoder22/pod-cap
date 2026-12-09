@@ -42,17 +42,19 @@ export async function getBandwidth(from: string) {
         shown.map(async (sprint) => {
           const view = await getSprintView(page.pod.id, String(sprint.id));
           const { load } = await getCapacitySheet(page, sprint, view.tickets);
-          return [sprint.id, new Map(load.people.map((p) => [p.id, p]))] as const;
+          return { sprint, tickets: view.tickets, people: new Map(load.people.map((p) => [p.id, p])) };
         }),
       );
-      return new Map(bySprint);
+      return bySprint;
     }),
   );
   const site = settings?.site ?? null;
   // One per run of weeks, null where there is no sprint: a person's sprint over the pods `at`.
   const sprintsOf = (id: number, at: number[]) =>
     runs.map((r) => {
-      const mine = r.sprint ? at.flatMap((i) => loads[i].get(r.sprint!.id)?.get(id) ?? []) : [];
+      const mine = r.sprint
+        ? at.flatMap((i) => loads[i].find((l) => l.sprint.id === r.sprint!.id)?.people.get(id) ?? [])
+        : [];
       return mine.length ? cell(merge(mine), site) : null;
     });
   const row = (m: { id: number; name: string }, at: number[]) => {
@@ -71,9 +73,37 @@ export async function getBandwidth(from: string) {
   );
   const people = [...everyone.values()].sort((a, b) => a.member.name.localeCompare(b.member.name, "en"));
 
+  // Each Jira account's person, to put a ticket's owners in their role's column.
+  const byAccount = new Map(
+    people.flatMap(({ member, at }) =>
+      member.jiraAccountId ? [[member.jiraAccountId, { member, pods: at.map((i) => pods[i].pod.slug) }] as const] : [],
+    ),
+  );
+  const tickets = shown
+    .toSorted((a, b) => runs.findIndex((r) => r.sprint?.id === a.id) - runs.findIndex((r) => r.sprint?.id === b.id))
+    .map((sprint) => ({
+      sprint: { id: sprint.id, name: sprint.name },
+      tickets: pods.flatMap((page, i) =>
+        loads[i]
+          .find((l) => l.sprint.id === sprint.id)!
+          .tickets.map((t) => ({ ...t, pod: { name: page.pod.name, slug: page.pod.slug }, devs: devsOf(t.owners) })),
+      ),
+    }));
+  function devsOf(owners: { accountId: string; displayName: string }[]) {
+    const devs: Record<TicketRole, Dev[]> = { fe: [], be: [], mobile: [], other: [] };
+    for (const o of owners) {
+      const known = byAccount.get(o.accountId);
+      const role = known ? roleOf(known.member) : null;
+      const column = role === "Frontend" ? "fe" : role === "Backend" ? "be" : role === "Mobile" ? "mobile" : "other";
+      devs[column].push({ id: known?.member.id ?? null, name: known?.member.name ?? o.displayName });
+    }
+    return devs;
+  }
+
   return {
     from,
     weeks: runs,
+    tickets,
     pods: pods.map((page, i) => ({
       name: page.pod.name,
       slug: page.pod.slug,
@@ -87,6 +117,11 @@ export async function getBandwidth(from: string) {
     })).filter((r) => r.people.length > 0),
   };
 }
+
+/** A ticket owner: their person here, or only their Jira name when they are not in a pod. */
+type Dev = { id: number | null; name: string };
+/** The tickets view's columns: FE, BE and Mobile devs, and anyone else on the ticket (Data, AI, DevOps, or not in a pod). */
+type TicketRole = "fe" | "be" | "mobile" | "other";
 
 /** The bandwidth sheet's role groups, in order. Mobile is FE by skill; the rest follow the main skill. */
 export const ROLES = ["Frontend", "Backend", "Mobile", "Data", "AI", "DevOps"] as const;
