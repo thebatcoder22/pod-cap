@@ -197,3 +197,36 @@ test("product rearranges the sheet by role, with mobile people marked in Setting
   await manish.getByLabel("Mobile").uncheck();
   await expect(page.getByText("Manish Bisht shows under Frontend on the bandwidth sheet.")).toBeVisible();
 });
+
+test("product picks a few people to see side by side, and narrows the sheet to one pod", async ({ page }) => {
+  await signInAs(page, "aman@delightree.com");
+  await page.goto("/calendar?from=2026-10-21");
+  const search = page.getByRole("combobox", { name: "Show people" });
+  const rows = page.locator("tbody th[scope=row]");
+
+  // Typing narrows the list; Enter picks the first match, a click picks any other.
+  await search.fill("sahar");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/people=\d+$/);
+  await search.fill("man");
+  await page.getByRole("option", { name: "Manish Bisht" }).click();
+  await expect(page).toHaveURL(/people=\d+,\d+$/);
+  await expect(rows).toHaveCount(2);
+  for (const name of ["Rahul Saharan", "Manish Bisht"]) await expect(rows.filter({ hasText: name })).toHaveCount(1);
+  await expect(page.getByRole("row", { name: /^Rahul Saharan/ }).getByLabel("16.5 of 7 days booked")).toBeVisible();
+  await page.screenshot({ path: "test-results/bandwidth-people.png" });
+
+  // The pick stays as the weeks move, and Backspace takes the last one off.
+  await page.getByRole("link", { name: "Later weeks" }).click();
+  await expect(page).toHaveURL(/from=2026-11-30&people=\d+,\d+$/);
+  await search.press("Backspace");
+  await expect(rows).toHaveText([/^Rahul Saharan/]);
+  await page.getByRole("button", { name: "Show everyone" }).click();
+  await expect(page).toHaveURL(/\/calendar\?from=2026-11-30$/);
+
+  // One pod: only its section.
+  await page.getByLabel("Filter by pod").selectOption({ label: "Support" });
+  await expect(page).toHaveURL(/pod=support/);
+  await expect(page.getByRole("columnheader", { name: /^Velocity/ })).toHaveCount(0);
+  await expect(page.getByRole("row", { name: /^Shadab Anjum/ })).toHaveCount(1);
+});

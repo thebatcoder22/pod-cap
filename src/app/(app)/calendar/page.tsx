@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { AirplaneTiltIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
+import { Filters } from "./filters";
 import { CapacityBar, rise } from "@/app/(app)/pods/[slug]/pod-ui";
 import { day, isoDay } from "@/lib/format";
 import {
@@ -45,17 +46,35 @@ export default function BandwidthPage({ searchParams }: PageProps<"/calendar">) 
 }
 
 async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParams">) {
-  const [{ from, by }] = await Promise.all([searchParams, requireViewer()]);
+  const [{ from, by, people, pod }] = await Promise.all([searchParams, requireViewer()]);
   const sheet = await getBandwidth(bandwidthFrom(typeof from === "string" ? from : undefined));
   const byRole = by === "role";
-  const groups: Group[] = byRole
+  const all: Group[] = byRole
     ? sheet.roles.map((r) => ({ key: r.name, name: r.name, people: r.people }))
     : sheet.pods.map((p) => ({ key: p.slug, name: p.name, calendar: `/pods/${p.slug}/calendar`, people: p.people }));
+  const view: View = {
+    from: sheet.from,
+    byRole,
+    people: typeof people === "string" ? people : "",
+    pod: typeof pod === "string" ? pod : "",
+  };
+  const picked = new Set(view.people.split(",").filter(Boolean).map(Number));
+  const podName = sheet.pods.find((p) => p.slug === view.pod)?.name;
+  // By pod, a pod is its section; by role, it is the people in it.
+  const groups = all
+    .filter((g) => !podName || byRole || g.key === view.pod)
+    .map((g) => ({
+      ...g,
+      people: g.people.filter(
+        (m) => (!picked.size || picked.has(m.id)) && (!podName || !byRole || m.pods?.includes(podName)),
+      ),
+    }))
+    .filter((g) => g.people.length || (!picked.size && !byRole));
   const thisWeek = mondayOf(isoDay(new Date()));
   // One scale for every bar on the sheet, so a long bar is a heavy sprint wherever it sits.
   const max = Math.max(
     1,
-    ...groups.flatMap((p) => p.people.flatMap((m) => m.sprints.flatMap((c) => (c ? [c.capacity, c.booked] : [])))),
+    ...all.flatMap((p) => p.people.flatMap((m) => m.sprints.flatMap((c) => (c ? [c.capacity, c.booked] : [])))),
   );
   const columns = sheet.weeks.flatMap((r) => r.weeks).length + 1;
 
@@ -63,8 +82,17 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
     <div {...rise(1)}>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <WeekNav from={sheet.from} thisWeek={thisWeek} byRole={byRole} />
-          <GroupBy from={sheet.from} byRole={byRole} />
+          <div className="flex flex-wrap items-start gap-3">
+            <WeekNav view={view} thisWeek={thisWeek} />
+            <Filters
+              pods={sheet.pods.map((p) => ({ slug: p.slug, name: p.name }))}
+              people={sheet.roles
+                .flatMap((r) => r.people)
+                .map((m) => ({ id: m.id, name: m.name }))
+                .sort((a, b) => a.name.localeCompare(b.name))}
+            />
+          </div>
+          <GroupBy view={view} />
         </div>
         {sheet.weeks.every((r) => !r.sprint) && (
           <p className="rounded-lg bg-fill px-3 py-2 text-sm text-ink-muted">
@@ -130,6 +158,21 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
                 )}
               </tr>
             </thead>
+            {groups.length === 0 && (
+              <tbody>
+                <tr>
+                  <td colSpan={columns} className="px-3 py-10 text-center text-sm text-ink-muted">
+                    Nobody picked is in {podName ?? "this view"}.{" "}
+                    <Link
+                      href={href(view, { people: "", pod: "" })}
+                      className="font-medium text-accent hover:underline"
+                    >
+                      Show everyone
+                    </Link>
+                  </td>
+                </tr>
+              </tbody>
+            )}
             {groups.map((pod) => (
               <tbody key={pod.key}>
                 <tr>
@@ -332,49 +375,62 @@ function Epic({ work: w, className = "", style }: { work: Span; className?: stri
   );
 }
 
-/** The sheet's address: the weeks from `from`, or this week when null, by pod or by role. */
-const href = (from: string | null, byRole: boolean) => {
-  const q = new URLSearchParams({ ...(from && { from }), ...(byRole && { by: "role" }) }).toString();
+/** What the sheet shows: the weeks from `from`, by pod or by role, narrowed to the people picked and one pod. */
+type View = { from: string | null; byRole: boolean; people: string; pod: string };
+
+/** The sheet's address for `view`, with `change` on top; a null `from` is this week. */
+const href = (view: View, change: Partial<View>) => {
+  const { from, byRole, people, pod } = { ...view, ...change };
+  const q = new URLSearchParams({
+    ...(from && { from }),
+    ...(byRole && { by: "role" }),
+    ...(people && { people }),
+    ...(pod && { pod }),
+  })
+    .toString()
+    .replaceAll("%2C", ",");
   return q ? `/calendar?${q}` : "/calendar";
 };
 
-function GroupBy({ from, byRole }: { from: string; byRole: boolean }) {
+function GroupBy({ view }: { view: View }) {
+  const { byRole } = view;
   const tab = (on: boolean) =>
     `flex h-7 items-center rounded-md px-2.5 text-sm font-medium transition ${
       on ? "bg-surface text-ink shadow-card" : "text-ink-muted hover:text-ink"
     }`;
   return (
     <nav aria-label="Group people" className="flex rounded-lg bg-fill p-0.5">
-      <Link href={href(from, false)} aria-current={!byRole ? "page" : undefined} className={tab(!byRole)}>
+      <Link href={href(view, { byRole: false })} aria-current={!byRole ? "page" : undefined} className={tab(!byRole)}>
         By pod
       </Link>
-      <Link href={href(from, true)} aria-current={byRole ? "page" : undefined} className={tab(byRole)}>
+      <Link href={href(view, { byRole: true })} aria-current={byRole ? "page" : undefined} className={tab(byRole)}>
         By role
       </Link>
     </nav>
   );
 }
 
-function WeekNav({ from, thisWeek, byRole }: { from: string; thisWeek: string; byRole: boolean }) {
+function WeekNav({ view, thisWeek }: { view: View; thisWeek: string }) {
+  const from = view.from!;
   const button =
     "grid size-8 place-items-center rounded-lg border border-line bg-surface text-ink-muted shadow-card transition hover:text-ink active:scale-[0.96]";
   const last = shiftWeeks(from, BANDWIDTH_WEEKS - 1);
   return (
     <div className="flex items-center gap-2">
-      <Link href={href(shiftWeeks(from, -STEP), byRole)} className={button}>
+      <Link href={href(view, { from: shiftWeeks(from, -STEP) })} className={button}>
         <CaretLeftIcon size={14} aria-hidden />
         <span className="sr-only">Earlier weeks</span>
       </Link>
       <h2 className="min-w-40 text-center text-sm font-medium tabular-nums">
         {label(from)} - {label(isoDay(new Date(Date.parse(last) + 4 * DAY_MS)))}
       </h2>
-      <Link href={href(shiftWeeks(from, STEP), byRole)} className={button}>
+      <Link href={href(view, { from: shiftWeeks(from, STEP) })} className={button}>
         <CaretRightIcon size={14} aria-hidden />
         <span className="sr-only">Later weeks</span>
       </Link>
       {from !== thisWeek && (
         <Link
-          href={href(null, byRole)}
+          href={href(view, { from: null })}
           className="flex h-8 items-center rounded-lg px-2.5 text-sm font-medium text-ink-muted transition hover:bg-fill hover:text-ink"
         >
           This week
