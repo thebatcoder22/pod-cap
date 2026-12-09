@@ -267,6 +267,10 @@ test("anyone picks a PM to see only their pods, with the PM shown on each pod an
     await page.goto("/calendar?from=2026-10-19");
     await expect(page.getByRole("columnheader", { name: /^Velocity.*PM Ishita Rao/ })).toBeVisible();
     const search = page.getByRole("combobox", { name: "Search PMs, people or tickets" });
+    // PMs and people sit under their own headings, and each PM names their pods.
+    await search.fill("a");
+    await expect(page.getByRole("option", { name: "Ishita Rao Velocity" })).toBeVisible();
+    await page.screenshot({ path: "test-results/bandwidth-search.png", animations: "disabled" });
     await search.fill("ishita");
     await page.getByRole("option", { name: "Ishita Rao" }).click();
     await expect(page).toHaveURL(/pms=Ishita\+Rao/);

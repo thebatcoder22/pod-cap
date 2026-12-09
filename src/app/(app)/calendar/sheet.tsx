@@ -95,7 +95,18 @@ export async function Sheet({
         <div className="flex flex-wrap items-start gap-2">
           <WeekNav view={view} thisWeek={thisWeek} />
           <Filters
-            pms={scope ? [] : [...new Set(sheet.pods.flatMap((p) => (p.pm ? [p.pm] : [])))].sort()}
+            pms={
+              scope
+                ? []
+                : [
+                    ...Map.groupBy(
+                      sheet.pods.filter((p) => p.pm),
+                      (p) => p.pm!,
+                    ),
+                  ]
+                    .map(([name, ps]) => ({ name, pods: ps.map((p) => p.name) }))
+                    .sort((a, b) => a.name.localeCompare(b.name))
+            }
             people={all
               .flatMap((g) => g.people)
               .filter((m, i, ms) => ms.findIndex((x) => x.id === m.id) === i)
