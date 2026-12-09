@@ -6,6 +6,7 @@ import type { JiraUser } from "@/db/schema";
 import { bandwidthFrom, getBandwidth } from "./bandwidth";
 import { planWeeks } from "./planning";
 import { calendarMonth, getCalendar, type Calendar } from "./calendar";
+import { setLeave } from "./capacity";
 import { addHoliday, saveJiraSettings } from "./settings";
 import { runSync } from "./sync";
 import { viewerForEmail, type Viewer } from "./viewer";
@@ -102,8 +103,18 @@ describe("bandwidth", () => {
       ],
       booked: 4,
       capacity: 7,
+      leave: 0,
     });
     expect(mayank.sprints[2]).toBeNull();
+  });
+
+  it("shows a person's leave in a sprint, taken out of their days", async () => {
+    await runSync(jira.make);
+    const mayank = async () =>
+      (await getBandwidth("2026-10-19")).pods[1].people.find((p) => p.name === "Mayank Awasthi")!;
+    await setLeave(aman, (await mayank()).id, OCT_SPRINT_2!.id, 2);
+    // 8 working days left of 10, at a 70% focus factor.
+    expect((await mayank()).sprints[1]).toMatchObject({ leave: 2, capacity: 5.6 });
   });
 
   it("links a person's tickets without an epic to Jira: the ticket itself, or a search for several", async () => {

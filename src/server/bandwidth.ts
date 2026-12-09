@@ -139,7 +139,7 @@ function cell(p: Person, site: string | null) {
       : []),
     ...p.items.map((i) => ({ key: null, label: i.title, url: null, tickets: [] })),
   ];
-  return { work, booked: p.calendarDays, capacity: p.capacity };
+  return { work, booked: p.calendarDays, capacity: p.capacity, leave: p.leave };
 }
 
 /** An epic, the tickets without one, or a manual item. Only epics have a `key`: they are what runs across sprints. */

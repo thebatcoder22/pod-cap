@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
+import { AirplaneTiltIcon, CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { CapacityBar, rise } from "@/app/(app)/pods/[slug]/pod-ui";
 import { day, isoDay } from "@/lib/format";
 import {
@@ -183,7 +183,8 @@ async function Sheet({ searchParams }: Pick<PageProps<"/calendar">, "searchParam
           </table>
         </div>
         <p className="max-w-3xl text-xs text-ink-faint">
-          Days booked of plannable days in each sprint, after leave, holidays and the focus factor.{" "}
+          Days booked of plannable days in each sprint, after leave, holidays and the focus factor. Leave is from Google
+          Calendar Out of office or what the pod entered, whichever is more.{" "}
           {byRole
             ? "Each person shows once, with the work and days of all of their pods. Mobile is set per person in Settings."
             : "Someone in two pods shows in each, with that pod's share of their days and work."}{" "}
@@ -259,8 +260,13 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
         // Free bandwidth is what product looks for, so an empty sprint says how much.
         if (!c.work.length)
           return (
-            <p key={i} style={style} className="mx-2 px-1.5 py-1 whitespace-nowrap text-ink-faint tabular-nums">
-              {n(c.capacity)}d free
+            <p
+              key={i}
+              style={style}
+              className="mx-2 flex items-center gap-2 px-1.5 py-1 whitespace-nowrap text-ink-faint tabular-nums"
+            >
+              <span>{n(c.capacity)}d free</span>
+              <Leave days={c.leave} />
             </p>
           );
         const over = c.booked > c.capacity;
@@ -269,7 +275,7 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
             key={i}
             style={style}
             className="mx-2 mt-1 flex items-center gap-2 px-1.5"
-            aria-label={`${n(c.booked)} of ${n(c.capacity)} days booked`}
+            aria-label={`${n(c.booked)} of ${n(c.capacity)} days booked${c.leave ? `, ${n(c.leave)} days leave` : ""}`}
           >
             <CapacityBar
               used={c.booked}
@@ -282,10 +288,25 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
             <span className={`shrink-0 tabular-nums ${over ? "font-medium text-danger" : "text-ink-muted"}`}>
               {n(c.booked)}/{n(c.capacity)}d
             </span>
+            <Leave days={c.leave} />
           </div>
         );
       })}
     </div>
+  );
+}
+
+/** Days off in a sprint, from Calendar or the lead, already taken out of its plannable days. */
+function Leave({ days }: { days: number }) {
+  if (!days) return null;
+  return (
+    <span
+      title={`On leave ${n(days)} ${days === 1 ? "day" : "days"} in this sprint`}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-fill px-1.5 py-0.5 text-ink-muted tabular-nums"
+    >
+      <AirplaneTiltIcon size={12} aria-hidden />
+      {n(days)}d leave
+    </span>
   );
 }
 

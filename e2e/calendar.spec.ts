@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { people, tickets } from "../src/db/schema";
+import { leave, people, tickets } from "../src/db/schema";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { signInAs } from "./sign-in-as";
 
@@ -138,6 +138,25 @@ test("product sees who works on what across every pod, week by week, then opens 
   await page.goto("/pods/velocity");
   await page.getByRole("link", { name: "Calendar", exact: true }).click();
   await expect(page).toHaveURL(/\/pods\/velocity\/calendar$/);
+});
+
+test("product sees who is on leave in each sprint, with it taken out of their free days", async ({ page }) => {
+  const db = drizzle(E2E_DATABASE_URL);
+  const [manish] = await db.select({ id: people.id }).from(people).where(eq(people.name, "Manish Bisht"));
+  await db.insert(leave).values({ personId: manish.id, sprintId: 432, days: 2 });
+  try {
+    await signInAs(page, "aman@delightree.com");
+    await page.goto("/calendar?from=2026-10-19");
+    const row = page.getByRole("row", { name: /^Manish Bisht/ });
+    // 8 of his 10 working days left in Oct Spint 2, at 70%.
+    await expect(row.getByText("5.6d free", { exact: true })).toBeVisible();
+    await expect(row.getByTitle("On leave 2 days in this sprint")).toHaveText("2d leave");
+    await row.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "test-results/bandwidth-leave.png", animations: "disabled" });
+  } finally {
+    await db.delete(leave).where(eq(leave.personId, manish.id));
+    await db.$client.end();
+  }
 });
 
 test("product rearranges the sheet by role, with mobile people marked in Settings", async ({ page }) => {
