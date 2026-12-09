@@ -12,7 +12,7 @@ import { mondayOf } from "@/server/planning";
 
 type Person = Bandwidth["pods"][number]["people"][number];
 /** The sheet's sections: a pod with its people, or a role with everyone in it. */
-type Group = { key: string; name: string; link?: string; people: (Person & { pods?: string[] })[] };
+type Group = { key: string; name: string; link?: string; pm?: string | null; people: (Person & { pods?: string[] })[] };
 
 /** Epics shown per cell before the rest fold into "+N more". */
 const SHOWN = 3;
@@ -35,10 +35,23 @@ export async function Sheet({
   if (pod && !scope) notFound();
   const by = query.by === "role" || query.by === "tickets" ? query.by : "pod";
   const byRole = by === "role";
-  const view: View = { path, from: sheet.from, by, people: str(query.people), tickets: str(query.tickets) };
+  const view: View = {
+    path,
+    from: sheet.from,
+    by,
+    pms: str(query.pms),
+    people: str(query.people),
+    tickets: str(query.tickets),
+  };
+  // The PMs picked narrow the sheet to their pods.
+  const pms = new Set(view.pms.split(",").filter(Boolean));
+  const inScope = (p: { slug: string; pm: string | null }) =>
+    (!scope || p.slug === scope.slug) && (!pms.size || (p.pm !== null && pms.has(p.pm)));
+  const scoped = sheet.pods.filter(inScope);
+  const scopedNames = new Set(scoped.map((p) => p.name));
   const sprints = sheet.tickets.map((s) => ({
     ...s,
-    tickets: s.tickets.filter((t) => !scope || t.pod.slug === scope.slug),
+    tickets: s.tickets.filter((t) => inScope(t.pod)),
   }));
   const picked = new Set(view.people.split(",").filter(Boolean).map(Number));
   const pickedTickets = new Set(view.tickets.split(",").filter(Boolean));
@@ -55,20 +68,19 @@ export async function Sheet({
     ? sheet.roles.map((r) => ({
         key: r.name,
         name: r.name,
-        people: r.people.filter((m) => !scope || m.pods?.includes(scope.name)),
+        people: r.people.filter((m) => m.pods?.some((n) => scopedNames.has(n))),
       }))
-    : sheet.pods
-        .filter((p) => !scope || p === scope)
-        .map((p) => ({
-          key: p.slug,
-          name: p.name,
-          link: scope ? undefined : `/pods/${p.slug}/calendar`,
-          people: p.people,
-        }));
+    : scoped.map((p) => ({
+        key: p.slug,
+        name: p.name,
+        pm: p.pm,
+        link: scope ? undefined : `/pods/${p.slug}/calendar`,
+        people: p.people,
+      }));
   const groups = all
     .map((g) => ({ ...g, people: g.people.filter((m) => !filtered || picked.has(m.id) || onTickets.has(m.id)) }))
     .filter((g) => g.people.length || (!filtered && !byRole));
-  const everyone = href(view, { people: "", tickets: "" });
+  const everyone = href(view, { pms: "", people: "", tickets: "" });
   const thisWeek = mondayOf(isoDay(new Date()));
   // One scale for every bar on the sheet, so a long bar is a heavy sprint wherever it sits.
   const max = Math.max(
@@ -83,6 +95,7 @@ export async function Sheet({
         <div className="flex flex-wrap items-start gap-2">
           <WeekNav view={view} thisWeek={thisWeek} />
           <Filters
+            pms={scope ? [] : [...new Set(sheet.pods.flatMap((p) => (p.pm ? [p.pm] : [])))].sort()}
             people={all
               .flatMap((g) => g.people)
               .filter((m, i, ms) => ms.findIndex((x) => x.id === m.id) === i)
@@ -195,6 +208,7 @@ export async function Sheet({
                             <span className="text-sm font-semibold text-ink">{pod.name}</span>
                           )}
                           <span className="font-normal text-ink-faint tabular-nums">{pod.people.length}</span>
+                          {pod.pm && <span className="text-xs font-normal text-ink-muted">PM {pod.pm}</span>}
                         </span>
                       </th>
                     </tr>

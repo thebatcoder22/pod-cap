@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { leave, people, tickets } from "../src/db/schema";
+import { leave, people, pods, tickets } from "../src/db/schema";
 import { E2E_DATABASE_URL } from "../playwright.config";
 import { signInAs } from "./sign-in-as";
 
@@ -195,7 +195,7 @@ test("product rearranges the sheet by role, with mobile people marked in Setting
 test("product picks a few people and tickets to see side by side", async ({ page }) => {
   await signInAs(page, "aman@delightree.com");
   await page.goto("/calendar?from=2026-10-21");
-  const search = page.getByRole("combobox", { name: "Search people or tickets" });
+  const search = page.getByRole("combobox", { name: "Search PMs, people or tickets" });
   const rows = page.locator("tbody th[scope=row]");
 
   // Typing narrows the list; Enter picks the first match, a click picks any other.
@@ -244,7 +244,7 @@ test("product sees each sprint's tickets with their FE, BE and mobile devs, for 
   await page.screenshot({ path: "test-results/bandwidth-tickets.png", fullPage: true });
 
   // Picking someone keeps only their tickets, and the tab stays as the weeks move.
-  const search = page.getByRole("combobox", { name: "Search people or tickets" });
+  const search = page.getByRole("combobox", { name: "Search PMs, people or tickets" });
   await search.fill("sahar");
   await search.press("Enter");
   await expect(page).toHaveURL(/by=tickets.*people=\d+/);
@@ -257,4 +257,27 @@ test("product sees each sprint's tickets with their FE, BE and mobile devs, for 
   await expect(page.getByRole("row", { name: /^DTP-4702/ })).toBeVisible();
   await page.getByRole("link", { name: "Later weeks" }).click();
   await expect(page).toHaveURL(/by=tickets/);
+});
+
+test("anyone picks a PM to see only their pods, with the PM shown on each pod and ticket", async ({ page }) => {
+  const db = drizzle(E2E_DATABASE_URL);
+  await db.update(pods).set({ pmName: "Ishita Rao" }).where(eq(pods.slug, "velocity"));
+  try {
+    await signInAs(page, "aman@delightree.com");
+    await page.goto("/calendar?from=2026-10-19");
+    await expect(page.getByRole("columnheader", { name: /^Velocity.*PM Ishita Rao/ })).toBeVisible();
+    const search = page.getByRole("combobox", { name: "Search PMs, people or tickets" });
+    await search.fill("ishita");
+    await page.getByRole("option", { name: "Ishita Rao" }).click();
+    await expect(page).toHaveURL(/pms=Ishita\+Rao/);
+    await expect(page.getByRole("columnheader", { name: /^Velocity/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /^Support/ })).toHaveCount(0);
+    await page.getByRole("link", { name: "By tickets" }).click();
+    await expect(page.getByText("Rebuild the location picker")).toHaveCount(0);
+    await expect(page.getByRole("row", { name: /^DTP-4625/ })).toContainText("PM Ishita Rao");
+    await page.screenshot({ path: "test-results/bandwidth-pm.png" });
+  } finally {
+    await db.update(pods).set({ pmName: null }).where(eq(pods.slug, "velocity"));
+    await db.$client.end();
+  }
 });

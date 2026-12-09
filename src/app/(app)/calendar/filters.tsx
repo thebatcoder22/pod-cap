@@ -6,17 +6,18 @@ import { MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 
 type Person = { id: number; name: string };
 type Ticket = { key: string; summary: string };
-type Option = { kind: "person"; person: Person } | { kind: "ticket"; ticket: Ticket };
+type Option = { kind: "pm"; pm: string } | { kind: "person"; person: Person } | { kind: "ticket"; ticket: Ticket };
 
 /** Tickets listed for a search; past this, typing more narrows them. */
 const TICKETS_SHOWN = 8;
-const idOf = (o: Option) => (o.kind === "person" ? `p${o.person.id}` : `t${o.ticket.key}`);
+const idOf = (o: Option) =>
+  o.kind === "pm" ? `m${o.pm}` : o.kind === "person" ? `p${o.person.id}` : `t${o.ticket.key}`;
 
 /**
- * Narrows the sheet to the people and tickets picked, to see them side by side. Both live in the address
- * (`people=3,7`, `tickets=DTP-1,DTP-2`), so a view can be shared.
+ * Narrows the sheet to the PMs' pods, and to the people and tickets picked, to see them side by side. All live in
+ * the address (`pms=Ana`, `people=3,7`, `tickets=DTP-1,DTP-2`), so a view can be shared.
  */
-export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket[] }) {
+export function Filters({ pms, people, tickets }: { pms: string[]; people: Person[]; tickets: Ticket[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -28,9 +29,11 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
   const list = useId();
 
   const ids = (name: string) => (params.get(name) ?? "").split(",").filter(Boolean);
+  const pickedPms = ids("pms").filter((n) => pms.includes(n));
   const pickedPeople = ids("people").flatMap((id) => people.filter((p) => p.id === Number(id)));
   const pickedTickets = ids("tickets").flatMap((key) => tickets.filter((t) => t.key === key));
   const query = text.trim().toLowerCase();
+  const pmMatches = pms.filter((n) => !pickedPms.includes(n) && n.toLowerCase().includes(query));
   const personMatches = people.filter((p) => !pickedPeople.includes(p) && p.name.toLowerCase().includes(query));
   // Only once typing: there are far more tickets than people.
   const ticketMatches = query
@@ -43,11 +46,12 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
         .slice(0, TICKETS_SHOWN)
     : [];
   const options: Option[] = [
+    ...pmMatches.map((pm) => ({ kind: "pm" as const, pm })),
     ...personMatches.map((person) => ({ kind: "person" as const, person })),
     ...ticketMatches.map((ticket) => ({ kind: "ticket" as const, ticket })),
   ];
   const listed = open && options.length > 0;
-  const any = pickedPeople.length + pickedTickets.length > 0;
+  const any = pickedPms.length + pickedPeople.length + pickedTickets.length > 0;
 
   const go = (change: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -58,10 +62,12 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
     const s = next.toString().replaceAll("%2C", ",");
     startTransition(() => router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false }));
   };
+  const setPms = (ns: string[]) => go({ pms: ns.join(",") });
   const setPeople = (ps: Person[]) => go({ people: ps.map((p) => p.id).join(",") });
   const setTickets = (ts: Ticket[]) => go({ tickets: ts.map((t) => t.key).join(",") });
   const pick = (o: Option) => {
-    if (o.kind === "person") setPeople([...pickedPeople, o.person]);
+    if (o.kind === "pm") setPms([...pickedPms, o.pm]);
+    else if (o.kind === "person") setPeople([...pickedPeople, o.person]);
     else setTickets([...pickedTickets, o.ticket]);
     setText("");
     setActive(0);
@@ -87,7 +93,9 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
       onMouseEnter={() => setActive(i)}
       className={`flex cursor-pointer items-baseline gap-2 rounded-md px-2 py-1.5 text-sm ${i === active ? "bg-fill text-ink" : "text-ink-muted"}`}
     >
-      {o.kind === "person" ? (
+      {o.kind === "pm" ? (
+        <span className="truncate">{o.pm}</span>
+      ) : o.kind === "person" ? (
         <span className="truncate">{o.person.name}</span>
       ) : (
         <>
@@ -104,6 +112,15 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
         className="flex min-h-9 w-80 flex-wrap items-center gap-1 rounded-lg border border-line bg-surface py-1.5 pr-1.5 pl-3 text-sm shadow-card transition focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-accent"
       >
         <MagnifyingGlassIcon size={14} aria-hidden className="shrink-0 text-ink-faint" />
+        {pickedPms.map((n) => (
+          <span key={n} className={chip}>
+            <span className="text-ink-faint">PM</span> {n}
+            <button type="button" onClick={() => setPms(pickedPms.filter((x) => x !== n))} className={remove}>
+              <XIcon size={10} aria-hidden />
+              <span className="sr-only">Remove PM {n}</span>
+            </button>
+          </span>
+        ))}
         {pickedPeople.map((p) => (
           <span key={p.id} className={chip}>
             {p.name}
@@ -125,7 +142,7 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
         <input
           ref={input}
           role="combobox"
-          aria-label="Search people or tickets"
+          aria-label="Search PMs, people or tickets"
           aria-expanded={listed}
           aria-controls={list}
           aria-activedescendant={listed && options[active] ? `${list}-${idOf(options[active])}` : undefined}
@@ -152,15 +169,16 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
             } else if (e.key === "Backspace" && !text) {
               if (pickedTickets.length) setTickets(pickedTickets.slice(0, -1));
               else if (pickedPeople.length) setPeople(pickedPeople.slice(0, -1));
+              else if (pickedPms.length) setPms(pickedPms.slice(0, -1));
             }
           }}
-          placeholder={any ? "Add more" : "Search people or tickets"}
+          placeholder={any ? "Add more" : "Search PMs, people or tickets"}
           className="h-6 min-w-24 flex-1 bg-transparent px-1 outline-none placeholder:text-ink-faint"
         />
         {any && (
           <button
             type="button"
-            onClick={() => go({ people: "", tickets: "" })}
+            onClick={() => go({ pms: "", people: "", tickets: "" })}
             className="grid size-6 shrink-0 place-items-center rounded-md text-ink-faint transition hover:bg-fill hover:text-ink"
           >
             <XIcon size={12} aria-hidden />
@@ -172,21 +190,24 @@ export function Filters({ people, tickets }: { people: Person[]; tickets: Ticket
         <ul
           id={list}
           role="listbox"
-          aria-label="People and tickets"
+          aria-label="PMs, people and tickets"
           className="absolute top-full left-0 z-30 mt-1 max-h-80 w-[28rem] max-w-[calc(100vw-2rem)] overflow-auto rounded-lg border border-line bg-surface p-1 shadow-card"
         >
-          {personMatches.length > 0 && ticketMatches.length > 0 && (
-            <li role="presentation" className={heading}>
-              People
-            </li>
-          )}
-          {options.slice(0, personMatches.length).map((o, i) => option(o, i))}
-          {ticketMatches.length > 0 && (
-            <li role="presentation" className={heading}>
-              Tickets
-            </li>
-          )}
-          {options.slice(personMatches.length).map((o, i) => option(o, personMatches.length + i))}
+          {[
+            { name: "PMs", count: pmMatches.length },
+            { name: "People", count: personMatches.length },
+            { name: "Tickets", count: ticketMatches.length },
+          ].map((g, gi, gs) => {
+            const start = gs.slice(0, gi).reduce((n, x) => n + x.count, 0);
+            return (
+              g.count > 0 && [
+                <li key={g.name} role="presentation" className={heading}>
+                  {g.name}
+                </li>,
+                ...options.slice(start, start + g.count).map((o, i) => option(o, start + i)),
+              ]
+            );
+          })}
         </ul>
       )}
     </div>

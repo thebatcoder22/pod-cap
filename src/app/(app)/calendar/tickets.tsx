@@ -95,7 +95,10 @@ export function TicketSheet({
                         <StatusIcon category={t.statusCategory} size={13} />
                         {t.status}
                       </span>
-                      <span>{t.pod.name}</span>
+                      <span>
+                        {t.pod.name}
+                        {t.pod.pm && <span className="text-ink-muted"> · PM {t.pod.pm}</span>}
+                      </span>
                       <SkillDays days={t.estimates} empty="Not estimated" />
                       {t.devs.other.length > 0 && <span>Also {t.devs.other.map((d) => d.name).join(", ")}</span>}
                     </p>

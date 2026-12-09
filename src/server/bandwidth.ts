@@ -86,7 +86,11 @@ export async function getBandwidth(from: string) {
       tickets: pods.flatMap((page, i) =>
         loads[i]
           .find((l) => l.sprint.id === sprint.id)!
-          .tickets.map((t) => ({ ...t, pod: { name: page.pod.name, slug: page.pod.slug }, devs: devsOf(t.owners) })),
+          .tickets.map((t) => ({
+            ...t,
+            pod: { name: page.pod.name, slug: page.pod.slug, pm: page.pod.pmName },
+            devs: devsOf(t.owners),
+          })),
       ),
     }));
   function devsOf(owners: { accountId: string; displayName: string }[]) {
@@ -107,6 +111,7 @@ export async function getBandwidth(from: string) {
     pods: pods.map((page, i) => ({
       name: page.pod.name,
       slug: page.pod.slug,
+      pm: page.pod.pmName,
       people: page.members.map((m) => row(m, [i])),
     })),
     roles: ROLES.map((role) => ({
