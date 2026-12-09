@@ -253,6 +253,12 @@ export const epics = pgTable("epics", {
   // Jira POD option id. Most epics have none; then their tickets decide, see planEpics.
   podOptionId: text("pod_option_id"),
   readyForProductionDate: date("ready_for_production_date"),
+  // Set on the epic itself, before it is broken into tickets: bandwidth shows it as planned for its Dev Owners.
+  sprintIds: integer("sprint_ids")
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
+  devOwners: jsonb("dev_owners").$type<JiraUser[]>().notNull().default([]),
 });
 
 export const TSHIRT_SIZES = ["S", "M", "L", "XL"] as const;

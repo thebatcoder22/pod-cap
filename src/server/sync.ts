@@ -375,6 +375,8 @@ function toEpic(issue: JiraIssue): typeof epics.$inferInsert {
     statusCategory: f.status.statusCategory.key,
     podOptionId: f[FIELD.pod]?.id ?? null,
     readyForProductionDate: f[FIELD.readyForProduction] ?? null,
+    sprintIds: (f[FIELD.sprint] ?? []).map((s) => s.id),
+    devOwners: (f[FIELD.devOwners] ?? []).map(user),
   };
 }
 
