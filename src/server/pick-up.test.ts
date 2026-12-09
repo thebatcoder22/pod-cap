@@ -57,7 +57,7 @@ const inSprint = (owner: string) => ({ [SPRINT]: [OCT_SPRINT_2], [DEV_OWNERS]: [
 async function pickUp(slug = "roadmap-2") {
   await runSync(jira.make);
   const page = (await getPodPage(slug))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, "432");
+  const view = await getSprintView(page.pod.id, "432");
   const sheet = await getCapacitySheet(page, view.sprint!, view.tickets);
   return getPickUp(page, view.sprint!, sheet);
 }

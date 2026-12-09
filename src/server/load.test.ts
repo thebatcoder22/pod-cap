@@ -48,7 +48,7 @@ function plan(key: string, devOwners: string[], fields: Record<string, unknown> 
 async function sheet(slug = "roadmap-2") {
   await runSync(jira.make);
   const page = (await getPodPage(slug))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, "432");
+  const view = await getSprintView(page.pod.id, "432");
   return getCapacitySheet(page, view.sprint!, view.tickets);
 }
 const load = async () => (await sheet()).load;

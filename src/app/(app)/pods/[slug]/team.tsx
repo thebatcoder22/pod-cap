@@ -95,11 +95,10 @@ function Members({ members, skills, canEdit }: Pick<PodData, "members" | "skills
                   <td className="py-2.5 pl-4 sm:pl-5">
                     <div className="flex items-center gap-3">
                       <span className="hidden sm:contents">
-                        <Avatar name={m.name} size="md" tone={m.isLead ? "accent" : "neutral"} />
+                        <Avatar name={m.name} size="md" />
                       </span>
                       <span className="flex flex-wrap items-baseline gap-x-2">
                         <span className="font-medium">{m.name}</span>
-                        {m.isLead && <span className="text-xs text-ink-faint">Lead</span>}
                         {m.alsoIn && (
                           <span className="text-xs text-ink-faint">
                             {m.share}% here, also in{" "}

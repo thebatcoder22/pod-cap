@@ -85,7 +85,7 @@ function fakeCalendar(events: Record<string, OutOfOffice[]>, fail = false) {
 
 async function sheet() {
   const page = (await getPodPage("roadmap-2"))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, OCT_SPRINT_2);
+  const view = await getSprintView(page.pod.id, OCT_SPRINT_2);
   return getCapacitySheet(page, view.sprint!, view.tickets);
 }
 const person = async (name: string) => (await sheet()).people.find((p) => p.name === name)!;

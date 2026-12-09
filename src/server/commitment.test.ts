@@ -38,7 +38,7 @@ function plan(key: string, fields: Record<string, unknown> = {}) {
 async function commitment() {
   await runSync(jira.make);
   const page = (await getPodPage("roadmap-2"))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, "432");
+  const view = await getSprintView(page.pod.id, "432");
   return (await getCapacitySheet(page, view.sprint!, view.tickets)).commitment;
 }
 

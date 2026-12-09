@@ -28,7 +28,7 @@ async function Pod({ params, searchParams }: PageProps<"/pods/[slug]">) {
   const page = await getPodPage(slug);
   if (!page) notFound();
   const [view, sync, epics] = await Promise.all([
-    getSprintView(page.pod.jiraPodOptionId, typeof requested === "string" ? requested : undefined),
+    getSprintView(page.pod.id, typeof requested === "string" ? requested : undefined),
     getSyncStatus(),
     getEpicList(page.pod),
   ]);
@@ -38,7 +38,6 @@ async function Pod({ params, searchParams }: PageProps<"/pods/[slug]">) {
   const pickUp =
     view.sprint && view.sprint.state !== "closed" && capacity ? await getPickUp(page, view.sprint, capacity) : null;
   const { pod, members } = page;
-  const lead = members.find((m) => m.isLead);
   const canEdit = viewer.canEdit && viewer.pods.some((p) => p.id === pod.id);
 
   return (
@@ -48,20 +47,22 @@ async function Pod({ params, searchParams }: PageProps<"/pods/[slug]">) {
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-2xl font-semibold tracking-tight">{pod.name}</h1>
             <span className={`${badge} ${canEdit ? "bg-accent-soft text-accent" : "bg-fill text-ink-muted"}`}>
-              {canEdit ? "Your pod" : "Read only"}
+              {canEdit ? "Your pod" : pod.archived ? "Archived" : "Read only"}
             </span>
           </div>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
-            {lead && (
+            {pod.pmName && (
               <span className="flex items-center gap-2">
-                <Avatar name={lead.name} size="xs" tone="accent" />
-                Led by {lead.name}
+                <Avatar name={pod.pmName} size="xs" tone="accent" />
+                PM {pod.pmName}
               </span>
             )}
             <span>{plural(members.length, "person", "people")}</span>
-            <span>
-              Jira POD <span className="font-medium text-ink">{pod.jiraPodValue}</span>
-            </span>
+            {pod.jiraPodValue && (
+              <span>
+                Jira POD <span className="font-medium text-ink">{pod.jiraPodValue}</span>
+              </span>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">

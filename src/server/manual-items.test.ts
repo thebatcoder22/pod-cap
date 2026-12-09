@@ -29,7 +29,7 @@ beforeEach(async () => {
 // RoadMap 2 in Oct Spint 2, with no leave: 7 days of capacity each.
 async function sheet(slug = "roadmap-2") {
   const page = (await getPodPage(slug))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, "432");
+  const view = await getSprintView(page.pod.id, "432");
   return getCapacitySheet(page, view.sprint!, view.tickets);
 }
 

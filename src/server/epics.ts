@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { epics, epicSizes, jiraSettings, pods, tickets, TSHIRT_SIZES, type TshirtSize } from "@/db/schema";
 import { ForbiddenError, assertCanEditPod } from "./permissions";
 import { planEpics } from "./planning";
-import { ticketPodOptionId } from "./sprints";
+import { ticketPodId } from "./sprints";
 import { ValidationError } from "./settings";
 import type { Viewer } from "./viewer";
 
@@ -21,10 +21,13 @@ async function planAll(key?: string) {
       .leftJoin(epicSizes, eq(epicSizes.epicKey, epics.key))
       .where(key ? eq(epics.key, key) : undefined),
     db
-      .select({ epicKey: tickets.epicKey, podOptionId: ticketPodOptionId, estimates: tickets.estimates })
+      .select({ epicKey: tickets.epicKey, podId: ticketPodId, estimates: tickets.estimates })
       .from(tickets)
       .where(key ? eq(tickets.epicKey, key) : isNotNull(tickets.epicKey)),
-    db.select({ id: pods.id, name: pods.name, slug: pods.slug, jiraPodOptionId: pods.jiraPodOptionId }).from(pods),
+    db
+      .select({ id: pods.id, name: pods.name, slug: pods.slug, jiraPodOptionId: pods.jiraPodOptionId })
+      .from(pods)
+      .where(eq(pods.archived, false)),
     db.select({ site: jiraSettings.site }).from(jiraSettings),
   ]);
   return { plans: planEpics(rows, children, podRows), site: settings?.site ?? null };
@@ -45,7 +48,11 @@ export async function getEpicList(pod: { id: number }) {
 export async function getPendingInJira(viewerPodIds: number[]) {
   const [planned, podRows] = await Promise.all([
     planAll(),
-    db.select({ id: pods.id, name: pods.name, slug: pods.slug }).from(pods).orderBy(pods.id),
+    db
+      .select({ id: pods.id, name: pods.name, slug: pods.slug })
+      .from(pods)
+      .where(eq(pods.archived, false))
+      .orderBy(pods.id),
   ]);
   return podRows
     .toSorted((a, b) => Number(viewerPodIds.includes(b.id)) - Number(viewerPodIds.includes(a.id)))

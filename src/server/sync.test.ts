@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { people, syncRuns } from "@/db/schema";
+import { people, pods, syncRuns } from "@/db/schema";
 import { resetDb } from "../../tests/db";
 import { fakeJira } from "../../tests/fake-jira";
 import dtpSprints from "../../tests/fixtures/dtp-board-267-sprints.json";
@@ -9,7 +9,7 @@ import { JiraError } from "./jira-client";
 import { ForbiddenError } from "./permissions";
 import { getPodPage } from "./pods";
 import { saveJiraSettings } from "./settings";
-import { getSprintView } from "./sprints";
+import { getSprintView as sprintViewOfPod } from "./sprints";
 import { getSyncStatus, runSync, syncNow } from "./sync";
 import { viewerForEmail } from "./viewer";
 
@@ -20,6 +20,11 @@ const VELOCITY = "11230";
 const ROADMAP_1 = "11231";
 const ROADMAP_2 = "11232";
 
+// Views the pod with a Jira POD option.
+const getSprintView = async (option: string, sprint?: string) => {
+  const [pod] = await db.select({ id: pods.id }).from(pods).where(eq(pods.jiraPodOptionId, option));
+  return sprintViewOfPod(pod.id, sprint);
+};
 const keys = async (pod: string, sprint?: string) => (await getSprintView(pod, sprint)).tickets.map((t) => t.key);
 
 beforeEach(async () => {

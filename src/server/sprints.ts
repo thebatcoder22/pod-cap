@@ -33,32 +33,33 @@ export type SprintView = {
 };
 
 /**
- * The Jira POD option id of the pod a ticket counts for: Jira's POD field when one of its owners is in that pod,
- * else the pod of its first owner in one (the assignee, then the Dev Owners in Jira's order), else the POD field.
- * Owners are set on work someone took on, while the POD field gets missed or names another pod, and a person's
- * work counts against their own pod's capacity. A ticket counts in one pod only, so pod totals never count it
- * twice; owners in other pods show on it as cross-pod help. Someone in two pods, like Shadab in Velocity and
- * Support, has their tickets counted by the POD field; one naming neither of their pods goes to the pod with the
- * larger share of them, then the older pod.
+ * The id of the pod a ticket counts for: the pod Jira's POD field names when one of its owners is in it, else the
+ * pod of its first owner in one (the assignee, then the Dev Owners in Jira's order), else the pod with that POD
+ * option. Owners are set on work someone took on, while the POD field gets missed or names another pod, and a
+ * person's work counts against their own pod's capacity; a pod Jira has no option for gets its tickets this way
+ * only. A ticket counts in one pod only, so pod totals never count it twice; owners in other pods show on it as
+ * cross-pod help. Someone in two pods has their tickets counted by the POD field; one naming neither of their pods
+ * goes to the pod with the larger share of them, then the older pod. Archived pods count nothing.
  */
 // Spelled out with aliases: Drizzle drops table names from columns in single-table selects, which would leave
 // the subquery's columns ambiguous. A null assignee becomes [null], which matches nobody.
-export const ticketPodOptionId = sql<string | null>`coalesce(
-  (select ticket_pod.jira_pod_option_id
+export const ticketPodId = sql<number | null>`coalesce(
+  (select ticket_pod.id
    from jsonb_array_elements(jsonb_build_array("tickets"."assignee") || "tickets"."dev_owners") with ordinality ticket_owner(u, n)
    join people ticket_person on ticket_person.active and ticket_person.jira_account_id = ticket_owner.u->>'accountId'
    join pod_members ticket_member on ticket_member.person_id = ticket_person.id
-   join pods ticket_pod on ticket_pod.id = ticket_member.pod_id
-   order by ticket_pod.jira_pod_option_id = "tickets"."pod_option_id" desc, ticket_owner.n,
+   join pods ticket_pod on ticket_pod.id = ticket_member.pod_id and not ticket_pod.archived
+   order by coalesce(ticket_pod.jira_pod_option_id = "tickets"."pod_option_id", false) desc, ticket_owner.n,
      ticket_member.share desc, ticket_pod.id limit 1),
-  "tickets"."pod_option_id"
+  (select option_pod.id from pods option_pod
+   where option_pod.jira_pod_option_id = "tickets"."pod_option_id" and not option_pod.archived)
 )`;
 
 const STATE_ORDER = { active: 0, future: 1, closed: 2 };
 const time = (d: Date | null) => d?.getTime() ?? Infinity;
 
 /** A pod's plannable tickets in one sprint. `requested` is the sprint id from the URL, if any. */
-export async function getSprintView(jiraPodOptionId: string, requested?: string): Promise<SprintView> {
+export async function getSprintView(podId: number, requested?: string): Promise<SprintView> {
   const [all, [settings]] = await Promise.all([
     db.select().from(sprints),
     db.select({ site: jiraSettings.site }).from(jiraSettings),
@@ -76,7 +77,7 @@ export async function getSprintView(jiraPodOptionId: string, requested?: string)
   const rows = await db
     .select()
     .from(tickets)
-    .where(and(eq(ticketPodOptionId, jiraPodOptionId), inSprint(sprint.id)))
+    .where(and(eq(ticketPodId, podId), inSprint(sprint.id)))
     .orderBy(byKey);
 
   const site = settings?.site ?? null;
@@ -93,13 +94,13 @@ const inSprint = (sprintId: number) =>
 const byKey = sql`split_part(${tickets.key}, '-', 2)::int`;
 
 /** The sprint's tickets that count in another pod, with that pod. A pod's people can be owners on them too. */
-export async function getTicketsElsewhere(jiraPodOptionId: string, sprintId: number) {
+export async function getTicketsElsewhere(podId: number, sprintId: number) {
   const [rows, [settings]] = await Promise.all([
     db
       .select({ ticket: tickets, pod: { name: pods.name, slug: pods.slug } })
       .from(tickets)
-      .innerJoin(pods, eq(pods.jiraPodOptionId, ticketPodOptionId))
-      .where(and(ne(ticketPodOptionId, jiraPodOptionId), inSprint(sprintId)))
+      .innerJoin(pods, eq(pods.id, ticketPodId))
+      .where(and(ne(pods.id, podId), inSprint(sprintId)))
       .orderBy(byKey),
     db.select({ site: jiraSettings.site }).from(jiraSettings),
   ]);

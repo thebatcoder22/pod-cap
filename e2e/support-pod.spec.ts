@@ -23,7 +23,6 @@ test("the Support pod shares Shadab and Nanagoud with Velocity, and the admin se
     .click();
   await expect(page).toHaveURL(/\/pods\/support$/);
   await expect(page.getByRole("heading", { name: "Support", level: 1 })).toBeVisible();
-  await expect(page.getByText("Led by Shadab Anjum")).toBeVisible();
 
   // Each of the two brings Support half of their 7 days; Shashwat is DevOps, a skill only this pod plans in.
   const sheet = page.getByRole("region", { name: "Capacity sheet" });

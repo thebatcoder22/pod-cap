@@ -177,14 +177,13 @@ export function Members({ rows, pods }: { rows: PeopleAdmin["members"]; pods: Pe
               <ul className={list}>
                 {members.map((m) => (
                   <li key={m.id} className={row}>
-                    <Avatar name={m.name} size="md" tone={m.isLead ? "accent" : "neutral"} />
+                    <Avatar name={m.name} size="md" />
                     <div className="min-w-0 flex-[1_1_10rem]">
                       <p className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{m.name}</span>
                         <span className="rounded-md bg-fill px-1.5 py-px font-mono text-xs text-ink-muted">
                           {m.mainSkill}
                         </span>
-                        {m.isLead && <span className="text-xs text-ink-faint">Lead</span>}
                       </p>
                       <p className="mt-0.5 text-xs text-ink-faint">
                         {m.jira
@@ -272,63 +271,59 @@ export function Members({ rows, pods }: { rows: PeopleAdmin["members"]; pods: Pe
                         </label>
                       </form>
                     )}
-                    {m.isLead ? (
-                      <span className="text-xs text-ink-faint">Leads stay in their pod</span>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <form action={move} className="flex items-center gap-2">
-                          <input type="hidden" name="personId" value={m.id} />
-                          <input type="hidden" name="fromPodId" value={pod.id} />
-                          <select
-                            name="podId"
-                            defaultValue={m.pod.id}
-                            aria-label={`Pod for ${m.name}`}
-                            className={select}
-                          >
-                            {pods.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
-                          <button type="submit" disabled={moving} aria-label={`Move ${m.name}`} className={secondary}>
-                            Move
-                          </button>
-                          {!m.alsoIn && (
-                            <button
-                              type="submit"
-                              formAction={addTo}
-                              disabled={adding}
-                              title="Also in the picked pod, with half of their time in each"
-                              aria-label={`Add ${m.name} to another pod too`}
-                              className={secondary}
-                            >
-                              Add
-                            </button>
-                          )}
-                        </form>
-                        <form
-                          action={remove}
-                          onSubmit={(e) => {
-                            const ask = m.alsoIn
-                              ? `Take ${m.name} out of ${pod.name}? All of their time goes to ${m.alsoIn.name}.`
-                              : `Remove ${m.name}? They stop counting toward any pod.`;
-                            if (!confirm(ask)) e.preventDefault();
-                          }}
+                    <div className="flex items-center gap-2">
+                      <form action={move} className="flex items-center gap-2">
+                        <input type="hidden" name="personId" value={m.id} />
+                        <input type="hidden" name="fromPodId" value={pod.id} />
+                        <select
+                          name="podId"
+                          defaultValue={m.pod.id}
+                          aria-label={`Pod for ${m.name}`}
+                          className={select}
                         >
-                          <input type="hidden" name="personId" value={m.id} />
-                          <input type="hidden" name="podId" value={pod.id} />
+                          {pods.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="submit" disabled={moving} aria-label={`Move ${m.name}`} className={secondary}>
+                          Move
+                        </button>
+                        {!m.alsoIn && (
                           <button
                             type="submit"
-                            disabled={removing}
-                            aria-label={`Remove ${m.name}`}
-                            className={ghostDanger}
+                            formAction={addTo}
+                            disabled={adding}
+                            title="Also in the picked pod, with half of their time in each"
+                            aria-label={`Add ${m.name} to another pod too`}
+                            className={secondary}
                           >
-                            Remove
+                            Add
                           </button>
-                        </form>
-                      </div>
-                    )}
+                        )}
+                      </form>
+                      <form
+                        action={remove}
+                        onSubmit={(e) => {
+                          const ask = m.alsoIn
+                            ? `Take ${m.name} out of ${pod.name}? All of their time goes to ${m.alsoIn.name}.`
+                            : `Remove ${m.name}? They stop counting toward any pod.`;
+                          if (!confirm(ask)) e.preventDefault();
+                        }}
+                      >
+                        <input type="hidden" name="personId" value={m.id} />
+                        <input type="hidden" name="podId" value={pod.id} />
+                        <button
+                          type="submit"
+                          disabled={removing}
+                          aria-label={`Remove ${m.name}`}
+                          className={ghostDanger}
+                        >
+                          Remove
+                        </button>
+                      </form>
+                    </div>
                   </li>
                 ))}
               </ul>

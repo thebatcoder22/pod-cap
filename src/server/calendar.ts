@@ -30,7 +30,7 @@ export async function getCalendar(month: string, slug: string) {
     shown.map(async (sprint) => {
       const rows = await Promise.all(
         pods.map(async (page) => {
-          const view = await getSprintView(page.pod.jiraPodOptionId, String(sprint.id));
+          const view = await getSprintView(page.pod.id, String(sprint.id));
           const { load } = await getCapacitySheet(page, sprint, view.tickets);
           const href = `/pods/${page.pod.slug}?sprint=${sprint.id}`;
           const people = load.people.map((p) => ({

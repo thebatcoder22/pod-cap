@@ -29,7 +29,7 @@ beforeEach(async () => {
 
 async function sheet(slug = "roadmap-2", sprint = OCT_SPRINT_2) {
   const page = (await getPodPage(slug))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, sprint);
+  const view = await getSprintView(page.pod.id, sprint);
   return getCapacitySheet(page, view.sprint!, view.tickets);
 }
 
@@ -44,8 +44,8 @@ describe("capacity sheet", () => {
     const s = await sheet();
     expect(s).toMatchObject({ workingDays: 10, holidays: [], focusPercent: 70 });
     expect(s.people.map((p) => [p.name, p.leave, p.capacity])).toEqual([
-      ["Aman Tyagi", 0, 7],
       ["Akash Singh", 0, 7],
+      ["Aman Tyagi", 0, 7],
       ["Kalpan Punamiya", 0, 7],
       ["Mayank Awasthi", 0, 7],
       ["Muthaiyan Mani", 0, 7],

@@ -96,9 +96,9 @@ const ADMIN_EMAIL = "aman@delightree.com";
 /** Seeds each roster pod that does not exist yet, with its people and the allowlist. Never changes a seeded pod. */
 export async function seedRoster(db: Db) {
   await db.transaction(async (tx) => {
-    const seeded = new Set((await tx.select({ id: pods.jiraPodOptionId }).from(pods)).map((p) => p.id));
+    const seeded = new Set((await tx.select({ slug: pods.slug }).from(pods)).map((p) => p.slug));
 
-    for (const p of ROSTER.filter((p) => !seeded.has(p.jiraPodOptionId))) {
+    for (const p of ROSTER.filter((p) => !seeded.has(p.slug))) {
       const [pod] = await tx
         .insert(pods)
         .values({ jiraPodOptionId: p.jiraPodOptionId, jiraPodValue: p.jiraPodValue, name: p.name, slug: p.slug })
@@ -116,7 +116,6 @@ export async function seedRoster(db: Db) {
             .update(podMembers)
             .set({ share: 100 - share })
             .where(and(eq(podMembers.personId, person.id), ne(podMembers.podId, pod.id)));
-        if (name === p.lead) await tx.update(pods).set({ leadPersonId: person.id }).where(eq(pods.id, pod.id));
       }
       const email = EMAILS[p.lead];
       if (email)

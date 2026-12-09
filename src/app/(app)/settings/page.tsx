@@ -5,6 +5,7 @@ import { getPeopleAdmin } from "@/server/people";
 import { requireViewer } from "@/server/session";
 import { getJiraSettings, getPlanningSettings, listAllowlist } from "@/server/settings";
 import { Allowlist, ConfirmJira, JiraForm, Members, NoPodYet, Planning } from "./forms";
+import { Pods } from "./pod-forms";
 
 // Small admin-only page: blocks on the session.
 export const instant = false;
@@ -102,10 +103,15 @@ export default async function SettingsPage() {
               People
             </h2>
             <p className="max-w-[65ch] text-sm text-ink-muted">
-              Who is in which pod, and who they are in Jira. Each sync links people whose email or full name matches one
-              Jira user. Anything less certain waits for you here.
+              The pods, who is in which, and who they are in Jira. A pod&apos;s PM can edit it without counting toward
+              its capacity. Each sync links people whose email or full name matches one Jira user. Anything less certain
+              waits for you here.
             </p>
           </div>
+
+          <SubPanel id="pods-heading" title="Pods" count={people.pods.length}>
+            <Pods pods={people.pods} members={people.members} />
+          </SubPanel>
 
           {toConfirm.length > 0 && (
             <SubPanel id="confirm-heading" title="Confirm Jira accounts" count={toConfirm.length}>

@@ -14,6 +14,7 @@ import {
   setShare,
 } from "@/server/people";
 import { ForbiddenError } from "@/server/permissions";
+import { archivePod, createPod, updatePod } from "@/server/pods";
 import { getViewer } from "@/server/session";
 import {
   addAllowlisted,
@@ -199,4 +200,25 @@ export async function setEmailAction(_: ActionState, form: FormData) {
     const { name, email } = await setEmail(await getViewer(), intField(form, "personId"), text(form, "email"));
     return email ? `${name}'s leave is read from ${email}'s Google Calendar.` : `${name} has no email now.`;
   });
+}
+
+const podInput = (form: FormData) => ({
+  name: text(form, "name"),
+  pmName: text(form, "pmName"),
+  pmEmail: text(form, "pmEmail"),
+});
+
+export async function createPodAction(_: ActionState, form: FormData) {
+  const input = podInput(form);
+  return run(async () => `Added ${(await createPod(await getViewer(), input)).name}.`, input);
+}
+
+export async function updatePodAction(_: ActionState, form: FormData) {
+  return run(
+    async () => `Saved ${(await updatePod(await getViewer(), intField(form, "podId"), podInput(form))).name}.`,
+  );
+}
+
+export async function archivePodAction(_: ActionState, form: FormData) {
+  return run(async () => `Archived ${(await archivePod(await getViewer(), intField(form, "podId"))).name}.`);
 }

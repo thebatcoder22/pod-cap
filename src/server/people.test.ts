@@ -183,7 +183,7 @@ describe("the No pod yet list", () => {
     await addFromJira(aman, { accountId: ACCOUNT.jatin, podId: await podId("atlas"), mainSkill: "BE" });
 
     expect((await getPodPage("atlas"))!.members).toContainEqual(
-      expect.objectContaining({ name: "Jatin Tyagi", mainSkill: "BE", isLead: false }),
+      expect.objectContaining({ name: "Jatin Tyagi", mainSkill: "BE" }),
     );
     const admin = await getPeopleAdmin(aman);
     expect(admin.noPod.map((u) => u.accountId)).not.toContain(ACCOUNT.jatin);
@@ -227,13 +227,6 @@ describe("membership", () => {
     expect(member(admin, "Mayank Awasthi")).toBeUndefined();
     // Their old tickets do not bring them back as a new person.
     expect(admin.noPod.map((u) => u.displayName)).not.toContain("Mayank Awasthi");
-  });
-
-  it("keeps pod leads in their own pod", async () => {
-    const shikhar = member(await getPeopleAdmin(aman), "Shikhar Seth")!;
-    await expect(movePerson(aman, shikhar.id, shikhar.pod.id, await podId("atlas"))).rejects.toThrow(ValidationError);
-    await expect(removePerson(aman, shikhar.id, shikhar.pod.id)).rejects.toThrow(ValidationError);
-    expect(await podMembers("roadmap-1")).toContain("Shikhar Seth");
   });
 
   it("refuses to move a person to a pod that does not exist, or the one they are in", async () => {

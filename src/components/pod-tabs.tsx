@@ -3,13 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type Pod = { slug: string; name: string; lead: string | null };
-
-/** The lead's first name, so "RoadMap 1" reads as Shikhar's pod. */
-function Lead({ pod }: { pod: Pod }) {
-  if (!pod.lead) return null;
-  return <span className="font-normal text-ink-faint"> - {pod.lead.split(" ")[0]}</span>;
-}
+type Pod = { slug: string; name: string };
 
 const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -39,10 +33,7 @@ export function PodNav({ pods, ownSlugs }: { pods: Pod[]; ownSlugs: string[] }) 
               {pod.name[0]}
               {pod.name.match(/\d+$/)?.[0]}
             </span>
-            <span className="truncate">
-              {pod.name}
-              <Lead pod={pod} />
-            </span>
+            <span className="truncate">{pod.name}</span>
             {ownSlugs.includes(pod.slug) && (
               <span className="ml-auto text-xs font-normal text-ink-faint">
                 <span aria-hidden>You</span>
@@ -74,7 +65,6 @@ export function PodTabs({ pods, ownSlugs }: { pods: Pod[]; ownSlugs: string[] })
             }`}
           >
             {pod.name}
-            <Lead pod={pod} />
             {ownSlugs.includes(pod.slug) && <span className="sr-only"> (your pod)</span>}
           </Link>
         );

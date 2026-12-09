@@ -40,7 +40,7 @@ export async function getBandwidth(from: string) {
     pods.map(async (page) => {
       const bySprint = await Promise.all(
         shown.map(async (sprint) => {
-          const view = await getSprintView(page.pod.jiraPodOptionId, String(sprint.id));
+          const view = await getSprintView(page.pod.id, String(sprint.id));
           const { load } = await getCapacitySheet(page, sprint, view.tickets);
           return [sprint.id, new Map(load.people.map((p) => [p.id, p]))] as const;
         }),

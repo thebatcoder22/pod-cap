@@ -41,7 +41,7 @@ export function Epics({ epics, pod, canEdit }: { epics: EpicList; pod: PodData["
       </div>
       {epics.length === 0 ? (
         <Empty icon={<TrayIcon size={20} aria-hidden />} title={`No ${pod.name} epics yet.`}>
-          Epics show here when their POD field is {pod.name}, or when {pod.name} has tickets in them.
+          Epics show here when {pod.name} has tickets in them.
         </Empty>
       ) : (
         <div className={card}>

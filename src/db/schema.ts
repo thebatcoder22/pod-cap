@@ -12,7 +12,6 @@ import {
   integer,
   timestamp,
   primaryKey,
-  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const SKILLS = ["FE", "BE", "Data", "AI", "DevOps"] as const;
@@ -23,13 +22,18 @@ export const skill = pgEnum("skill", SKILLS);
 
 export const pods = pgTable("pods", {
   id: serial("id").primaryKey(),
-  // The id of the pod's option in Jira's POD field. Ids survive the option being renamed; labels do not.
-  jiraPodOptionId: text("jira_pod_option_id").notNull().unique(),
-  // The option's label in Jira, refreshed by each sync. Shown to leads only, never matched on.
-  jiraPodValue: text("jira_pod_value").notNull(),
+  // The id of the pod's option in Jira's POD field, if Jira has one for it. Ids survive the option being renamed;
+  // labels do not. Without one, the pod's tickets are the ones its people own.
+  jiraPodOptionId: text("jira_pod_option_id").unique(),
+  // The option's label in Jira, refreshed by each sync. Shown only, never matched on.
+  jiraPodValue: text("jira_pod_value"),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
-  leadPersonId: integer("lead_person_id").references((): AnyPgColumn => people.id),
+  // The pod's PM: edits the pod when allowlisted, but is not one of its people, so adds no capacity.
+  pmName: text("pm_name"),
+  pmEmail: text("pm_email"),
+  // A pod from an earlier structure: out of the nav and every picker, with its people moved out. Its history stays.
+  archived: boolean("archived").notNull().default(false),
 });
 
 export const people = pgTable("people", {

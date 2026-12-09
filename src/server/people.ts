@@ -98,12 +98,12 @@ export async function linkJiraAccounts(tx: Tx) {
 const account = ({ accountId, displayName }: JiraUser): JiraUser => ({ accountId, displayName });
 
 export type PeopleAdmin = {
-  pods: { id: number; name: string }[];
+  pods: { id: number; name: string; pmName: string | null; pmEmail: string | null; jiraPodValue: string | null }[];
   /** Active people with no Jira account yet, the ones with a suggestion first. */
   toConfirm: { id: number; name: string; pod: string; candidates: JiraUser[] }[];
   /** Jira users on DTP tickets who are no one in the platform, busiest first, including suggestions. */
   noPod: (JiraUser & { tickets: number })[];
-  /** Active people, by pod, lead first. Someone in two pods is listed in each. */
+  /** Active people, by pod. Someone in two pods is listed in each. */
   members: {
     id: number;
     name: string;
@@ -111,8 +111,6 @@ export type PeopleAdmin = {
     mobile: boolean;
     /** Their Google account: what their Out of office is read from. */
     email: string | null;
-    /** Leads this pod. */
-    isLead: boolean;
     pod: { id: number; name: string };
     /** The percent of their capacity this pod plans with. */
     share: number;
@@ -127,7 +125,7 @@ export async function getPeopleAdmin(viewer: Viewer | null): Promise<PeopleAdmin
   assertAdmin(viewer);
   const [all, podRows, memberships, users] = await Promise.all([
     db.select().from(people).orderBy(asc(people.name)),
-    db.select().from(pods).orderBy(asc(pods.id)),
+    db.select().from(pods).where(eq(pods.archived, false)).orderBy(asc(pods.id)),
     db.select().from(podMembers),
     jiraUsers(),
   ]);
@@ -136,14 +134,14 @@ export async function getPeopleAdmin(viewer: Viewer | null): Promise<PeopleAdmin
   const active = all.filter((p) => p.active);
   const podsOf = (p: Person) =>
     memberships
-      .filter((m) => m.personId === p.id)
+      .filter((m) => m.personId === p.id && podById.has(m.podId))
       .toSorted((a, b) => podRows.indexOf(podById.get(a.podId)!) - podRows.indexOf(podById.get(b.podId)!));
 
   // Sure matches the next sync links are not new people. Suggestions stay listed: they may be new hires.
   const linked = new Set([...all.map((p) => p.jiraAccountId), ...sure.values()]);
 
   return {
-    pods: podRows.map(({ id, name }) => ({ id, name })),
+    pods: podRows.map(({ id, name, pmName, pmEmail, jiraPodValue }) => ({ id, name, pmName, pmEmail, jiraPodValue })),
     toConfirm: active
       .filter((p) => !p.jiraAccountId)
       .map((p) => ({
@@ -162,30 +160,27 @@ export async function getPeopleAdmin(viewer: Viewer | null): Promise<PeopleAdmin
         (a, b) => b.tickets - a.tickets || a.displayName.localeCompare(b.displayName, "en", { sensitivity: "base" }),
       ),
     members: podRows.flatMap((pod) =>
-      active
-        .flatMap((p) => {
-          const mine = podsOf(p);
-          const here = mine.find((m) => m.podId === pod.id);
-          if (!here) return [];
-          const other = mine.find((m) => m.podId !== pod.id);
-          return [
-            {
-              id: p.id,
-              name: p.name,
-              mainSkill: p.mainSkill,
-              mobile: p.mobile,
-              email: p.email,
-              isLead: pod.leadPersonId === p.id,
-              pod: { id: pod.id, name: pod.name },
-              share: here.share,
-              alsoIn: other ? { id: other.podId, name: podById.get(other.podId)!.name } : null,
-              jira: p.jiraAccountId
-                ? { accountId: p.jiraAccountId, displayName: users.get(p.jiraAccountId)?.displayName ?? null }
-                : null,
-            },
-          ];
-        })
-        .toSorted((a, b) => Number(b.isLead) - Number(a.isLead)),
+      active.flatMap((p) => {
+        const mine = podsOf(p);
+        const here = mine.find((m) => m.podId === pod.id);
+        if (!here) return [];
+        const other = mine.find((m) => m.podId !== pod.id);
+        return [
+          {
+            id: p.id,
+            name: p.name,
+            mainSkill: p.mainSkill,
+            mobile: p.mobile,
+            email: p.email,
+            pod: { id: pod.id, name: pod.name },
+            share: here.share,
+            alsoIn: other ? { id: other.podId, name: podById.get(other.podId)!.name } : null,
+            jira: p.jiraAccountId
+              ? { accountId: p.jiraAccountId, displayName: users.get(p.jiraAccountId)?.displayName ?? null }
+              : null,
+          },
+        ];
+      }),
     ),
   };
 }
@@ -247,7 +242,6 @@ export async function addFromJira(
 export async function movePerson(viewer: Viewer | null, personId: number, fromPodId: number, toPodId: number) {
   assertAdmin(viewer);
   const { person, here, mine } = await membership(personId, fromPodId);
-  await notALead(person, here, "moved");
   const pod = await existingPod(toPodId);
   if (mine.some((m) => m.podId === pod.id)) throw new ValidationError(`${person.name} is already in ${pod.name}.`);
   await db
@@ -301,7 +295,6 @@ export async function setShare(viewer: Viewer | null, personId: number, podId: n
 export async function removePerson(viewer: Viewer | null, personId: number, podId: number) {
   assertAdmin(viewer);
   const { person, here, mine } = await membership(personId, podId);
-  await notALead(person, here, "removed");
   const other = mine.find((m) => m.podId !== here.podId);
   await db.transaction(async (tx) => {
     await tx.delete(podMembers).where(and(eq(podMembers.personId, person.id), eq(podMembers.podId, here.podId)));
@@ -410,23 +403,17 @@ async function membership(personId: number, podId: number) {
   return { person, here, mine };
 }
 
-/** Leave and proficiency belong to the person, so a lead of any of their pods sets them. */
+/** Leave and proficiency belong to the person, so an editor of any of their pods sets them. */
 export async function assertCanEditPerson(viewer: Viewer | null, personId: number) {
   assertCanEditPod(viewer, ...(await membershipsOf(personId)).map((m) => m.podId));
 }
 
-/** Leads stay in the pod they lead. */
-async function notALead(person: Person, pod: { podId: number; pod: string }, change: string) {
-  const [led] = await db
-    .select({ id: pods.id })
-    .from(pods)
-    .where(and(eq(pods.id, pod.podId), eq(pods.leadPersonId, person.id)));
-  if (led) throw new ValidationError(`${person.name} leads ${pod.pod}, so they cannot be ${change}.`);
-}
-
 async function existingPod(id: number) {
   if (!Number.isInteger(id)) throw new ValidationError("Pick a pod.");
-  const [pod] = await db.select().from(pods).where(eq(pods.id, id));
+  const [pod] = await db
+    .select()
+    .from(pods)
+    .where(and(eq(pods.id, id), eq(pods.archived, false)));
   if (!pod) throw new ValidationError("Pick a pod.");
   return pod;
 }

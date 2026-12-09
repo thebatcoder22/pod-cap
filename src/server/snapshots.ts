@@ -14,7 +14,7 @@ type Sprint = typeof sprints.$inferSelect;
 /** Freezes one pod's capacity and commitment in a sprint, and at close what got done. Overwrites an earlier one. */
 async function snapshotPod(slug: string, sprint: Sprint, kind: SnapshotKind) {
   const page = (await getPodPage(slug))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, String(sprint.id));
+  const view = await getSprintView(page.pod.id, String(sprint.id));
   const sheet = await getCapacitySheet(page, sprint, view.tickets);
   const rows = planSnapshot(kind, sheet.commitment.skills, sheet.load.counted).map((k) => ({
     ...k,
@@ -48,7 +48,7 @@ async function snapshotPod(slug: string, sprint: Sprint, kind: SnapshotKind) {
  */
 export async function snapshotAllPods(sprintId: number, kind: SnapshotKind) {
   const [sprint] = await db.select().from(sprints).where(eq(sprints.id, sprintId));
-  const all = await db.select({ slug: pods.slug, name: pods.name }).from(pods);
+  const all = await db.select({ slug: pods.slug, name: pods.name }).from(pods).where(eq(pods.archived, false));
   const failed: string[] = [];
   for (const { slug, name } of all) await snapshotPod(slug, sprint, kind).catch(() => failed.push(name));
   return failed;

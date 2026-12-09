@@ -9,15 +9,15 @@ import { viewerForEmail } from "./viewer";
 beforeEach(resetDb);
 
 describe("pod page", () => {
-  it("shows the pod's members with main skills, lead first", async () => {
+  it("shows the pod's members with main skills, by name", async () => {
     const page = await getPodPage("roadmap-2");
     expect(page?.pod).toMatchObject({ name: "RoadMap 2", jiraPodOptionId: "11232", jiraPodValue: "RoadMap 2-Aman" });
     expect(page?.members).toEqual([
-      expect.objectContaining({ name: "Aman Tyagi", mainSkill: "BE", isLead: true }),
-      expect.objectContaining({ name: "Akash Singh", mainSkill: "AI", isLead: false }),
-      expect.objectContaining({ name: "Kalpan Punamiya", mainSkill: "Data", isLead: false }),
-      expect.objectContaining({ name: "Mayank Awasthi", mainSkill: "FE", isLead: false }),
-      expect.objectContaining({ name: "Muthaiyan Mani", mainSkill: "FE", isLead: false }),
+      expect.objectContaining({ name: "Akash Singh", mainSkill: "AI" }),
+      expect.objectContaining({ name: "Aman Tyagi", mainSkill: "BE" }),
+      expect.objectContaining({ name: "Kalpan Punamiya", mainSkill: "Data" }),
+      expect.objectContaining({ name: "Mayank Awasthi", mainSkill: "FE" }),
+      expect.objectContaining({ name: "Muthaiyan Mani", mainSkill: "FE" }),
     ]);
   });
 
@@ -27,11 +27,11 @@ describe("pod page", () => {
 
   it("lists every pod in deck order, Support last for the pod tabs", async () => {
     expect(await listPods()).toEqual([
-      { slug: "roadmap-1", name: "RoadMap 1", lead: "Shikhar Seth" },
-      { slug: "roadmap-2", name: "RoadMap 2", lead: "Aman Tyagi" },
-      { slug: "velocity", name: "Velocity", lead: "Rahul Saharan" },
-      { slug: "atlas", name: "Atlas", lead: "Abdullah Ghani" },
-      { slug: "support", name: "Support", lead: "Shadab Anjum" },
+      { slug: "roadmap-1", name: "RoadMap 1", pm: null },
+      { slug: "roadmap-2", name: "RoadMap 2", pm: null },
+      { slug: "velocity", name: "Velocity", pm: null },
+      { slug: "atlas", name: "Atlas", pm: null },
+      { slug: "support", name: "Support", pm: null },
     ]);
   });
 });

@@ -151,7 +151,7 @@ export function Sheet({ sheet, sprintId, canEdit }: { sheet: CapacitySheet; spri
                 <td className="py-2.5 pl-4 sm:pl-5">
                   <div className="flex items-center gap-3">
                     <span className="hidden sm:contents">
-                      <Avatar name={p.name} size="md" tone={p.isLead ? "accent" : "neutral"} />
+                      <Avatar name={p.name} size="md" />
                     </span>
                     <span className="flex flex-wrap items-baseline gap-x-2">
                       <span className="font-medium">{p.name}</span>

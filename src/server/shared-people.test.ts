@@ -53,7 +53,7 @@ const SUPPORT = { value: "Support", id: "11265" };
 
 async function sheet(slug: string) {
   const page = (await getPodPage(slug))!;
-  const view = await getSprintView(page.pod.jiraPodOptionId, String(OCT_SPRINT_2.id));
+  const view = await getSprintView(page.pod.id, String(OCT_SPRINT_2.id));
   return { page, view, sheet: await getCapacitySheet(page, view.sprint!, view.tickets) };
 }
 const member = async (slug: string, name: string) => (await getPodPage(slug))!.members.find((m) => m.name === name)!;
@@ -61,17 +61,16 @@ const shares = async (name: string) =>
   (await getPeopleAdmin(aman)).members.filter((m) => m.name === name).map((m) => [m.pod.name, m.share]);
 
 describe("the Support pod", () => {
-  it("is led by Shadab, with Nanagoud and Shashwat, and Shadab and Nanagoud stay in Velocity", async () => {
+  it("has Shadab, Nanagoud and Shashwat, and Shadab and Nanagoud stay in Velocity", async () => {
     const support = (await getPodPage("support"))!;
     expect(support.pod).toMatchObject({ name: "Support", jiraPodOptionId: "11265" });
-    expect(support.members.map((m) => [m.name, m.mainSkill, m.share, m.isLead, m.alsoIn?.slug ?? null])).toEqual([
-      ["Shadab Anjum", "FE", 50, true, "velocity"],
-      ["Nanagoud", "BE", 50, false, "velocity"],
-      ["Shashwat Mohite", "DevOps", 100, false, null],
+    expect(support.members.map((m) => [m.name, m.mainSkill, m.share, m.alsoIn?.slug ?? null])).toEqual([
+      ["Nanagoud", "BE", 50, "velocity"],
+      ["Shadab Anjum", "FE", 50, "velocity"],
+      ["Shashwat Mohite", "DevOps", 100, null],
     ]);
     expect(await member("velocity", "Shadab Anjum")).toMatchObject({
       share: 50,
-      isLead: false,
       alsoIn: { name: "Support" },
     });
   });
@@ -92,8 +91,8 @@ describe("the Support pod", () => {
     await seedRoster(db);
 
     expect((await getPodPage("support"))!.members.map((m) => m.name)).toEqual([
-      "Shadab Anjum",
       "Nanagoud",
+      "Shadab Anjum",
       "Shashwat Mohite",
     ]);
     expect(await shares("Shadab Anjum")).toEqual([
@@ -142,7 +141,7 @@ describe("someone in two pods", () => {
 
   it("has their share of a third pod's ticket counted once, in the pod with the larger share of them", async () => {
     const roadmap2 = (await getPodPage("roadmap-2"))!.pod;
-    plan("DTP-163", { value: roadmap2.jiraPodValue, id: roadmap2.jiraPodOptionId }, [shadab()], { [FE_DAYS]: 2 });
+    plan("DTP-163", { value: roadmap2.jiraPodValue!, id: roadmap2.jiraPodOptionId! }, [shadab()], { [FE_DAYS]: 2 });
     const velocity = await member("velocity", "Shadab Anjum");
     await setShare(aman, velocity.id, (await getPodPage("velocity"))!.pod.id, 70);
     await runSync(jira.make);
@@ -200,9 +199,8 @@ describe("shared membership in settings", () => {
     );
   });
 
-  it("keeps Shadab in the pod he leads, but not in Velocity", async () => {
+  it("removes Shadab from Velocity, giving Support all of him", async () => {
     const shadab = await member("support", "Shadab Anjum");
-    await expect(removePerson(aman, shadab.id, (await getPodPage("support"))!.pod.id)).rejects.toThrow("leads Support");
     await removePerson(aman, shadab.id, (await getPodPage("velocity"))!.pod.id);
     expect(await shares("Shadab Anjum")).toEqual([["Support", 100]]);
   });

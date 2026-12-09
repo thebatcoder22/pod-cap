@@ -123,7 +123,7 @@ export function Sprint({
 
       {tickets.length === 0 ? (
         <Empty icon={<TrayIcon size={20} aria-hidden />} title={`No ${podName} tickets in ${sprint.name}.`}>
-          Tickets show here when their POD field is {podName} and they are in this sprint.
+          Tickets show here when someone in {podName} owns them and they are in this sprint.
         </Empty>
       ) : (
         <TicketTable tickets={capacity.load.tickets} />

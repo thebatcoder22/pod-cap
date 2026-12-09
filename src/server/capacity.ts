@@ -38,7 +38,7 @@ export async function getCapacitySheet(page: PodPage, sprint: Sprint, tickets: S
       : [],
     linkedPeopleOutside(page.pod.id),
     listManualItems(page.pod.id, sprint.id),
-    getTicketsElsewhere(page.pod.jiraPodOptionId, sprint.id),
+    getTicketsElsewhere(page.pod.id, sprint.id),
   ]);
   const manual = planManualItems(items);
   const counting = manual.filter((i) => i.counts);

@@ -423,7 +423,7 @@ export function planPickUp<
 }
 
 export type EpicPlan<E, P> = E & {
-  /** The pod whose lead sizes it; null when no single pod can be told from Jira. */
+  /** The pod that sizes it; null when no single pod can be told from Jira. */
   owner: P | null;
   /** Pods with child tickets in it, and how many. */
   pods: (P & { tickets: number })[];
@@ -436,26 +436,27 @@ export type EpicPlan<E, P> = E & {
 };
 
 /**
- * An epic belongs to the pod its POD names. Most epics have no POD: then it belongs to the one pod its tickets
- * are in, and with tickets in several pods to none, so no lead sizes work another pod shares.
+ * An epic belongs to the pod its POD names. Most epics have no POD, or name an archived pod's: then it belongs to
+ * the one pod its tickets are in, and with tickets in several pods to none, so no pod sizes work another shares.
  */
-export function planEpics<E extends { key: string; podOptionId: string | null }, P extends { jiraPodOptionId: string }>(
+export function planEpics<
+  E extends { key: string; podOptionId: string | null },
+  P extends { id: number; jiraPodOptionId: string | null },
+>(
   epics: E[],
-  tickets: { epicKey: string | null; podOptionId: string | null; estimates: Estimates }[],
+  tickets: { epicKey: string | null; podId: number | null; estimates: Estimates }[],
   pods: P[],
 ): EpicPlan<E, P>[] {
   const children = Map.groupBy(tickets, (t) => t.epicKey);
   return epics.map((e) => {
     const mine = children.get(e.key) ?? [];
     const worked = pods.flatMap((p) => {
-      const n = mine.filter((t) => t.podOptionId === p.jiraPodOptionId).length;
+      const n = mine.filter((t) => t.podId === p.id).length;
       return n ? [{ ...p, tickets: n }] : [];
     });
-    const owner = e.podOptionId
-      ? (pods.find((p) => p.jiraPodOptionId === e.podOptionId) ?? null)
-      : worked.length === 1
-        ? worked[0]
-        : null;
+    const owner =
+      (e.podOptionId && pods.find((p) => p.jiraPodOptionId === e.podOptionId)) ||
+      (worked.length === 1 ? worked[0] : null);
     const skills = SKILLS.map((skill) => {
       const estimated = mine.flatMap((t) => t.estimates[skill] ?? []);
       return {
