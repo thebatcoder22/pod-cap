@@ -44,22 +44,6 @@ export async function getEpicList(pod: { id: number }) {
   return epicList(await planAll(), pod);
 }
 
-/** Each pod's open epics with something still to fill in on Jira, the viewer's pods first. Pods with none are left out. */
-export async function getPendingInJira(viewerPodIds: number[]) {
-  const [planned, podRows] = await Promise.all([
-    planAll(),
-    db
-      .select({ id: pods.id, name: pods.name, slug: pods.slug })
-      .from(pods)
-      .where(eq(pods.archived, false))
-      .orderBy(pods.id),
-  ]);
-  return podRows
-    .toSorted((a, b) => Number(viewerPodIds.includes(b.id)) - Number(viewerPodIds.includes(a.id)))
-    .map((pod) => ({ pod, epics: epicList(planned, pod).filter((e) => e.missing.length) }))
-    .filter((p) => p.epics.length);
-}
-
 function epicList({ plans, site }: Awaited<ReturnType<typeof planAll>>, pod: { id: number }) {
   return plans
     .filter((e) => e.owner?.id === pod.id || e.pods.some((p) => p.id === pod.id))

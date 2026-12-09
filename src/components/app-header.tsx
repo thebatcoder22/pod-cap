@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TableIcon, GearSixIcon, ListChecksIcon, SignOutIcon } from "@phosphor-icons/react/dist/ssr";
+import { TableIcon, GearSixIcon, SignOutIcon } from "@phosphor-icons/react/dist/ssr";
 import { Avatar, BrandMark } from "./brand";
 import { signOut } from "@/auth";
 import { listPods } from "@/server/pods";
@@ -81,14 +81,6 @@ export async function AppShell() {
         <p className="mt-8 mb-1.5 px-2 text-xs font-medium text-ink-faint">For PMs</p>
         <nav aria-label="For PMs" className="space-y-px">
           <NavLink
-            href="/pending"
-            className="flex h-8 items-center gap-2.5 rounded-lg px-2 text-sm text-ink-muted transition-colors hover:bg-fill hover:text-ink"
-            activeClassName="bg-surface font-medium text-ink shadow-card hover:bg-surface"
-          >
-            <ListChecksIcon size={18} aria-hidden className="mx-px" />
-            Pending in Jira
-          </NavLink>
-          <NavLink
             href="/calendar"
             className="flex h-8 items-center gap-2.5 rounded-lg px-2 text-sm text-ink-muted transition-colors hover:bg-fill hover:text-ink"
             activeClassName="bg-surface font-medium text-ink shadow-card hover:bg-surface"
@@ -127,10 +119,6 @@ export async function AppShell() {
           <Brand />
           <div className="ml-auto flex items-center gap-1">
             <SyncNow line={line} compact />
-            <NavLink href="/pending" className={iconButton} activeClassName="bg-fill text-ink">
-              <ListChecksIcon size={18} aria-hidden />
-              <span className="sr-only">Pending in Jira</span>
-            </NavLink>
             <NavLink href="/calendar" className={iconButton} activeClassName="bg-fill text-ink">
               <TableIcon size={18} aria-hidden />
               <span className="sr-only">Bandwidth</span>

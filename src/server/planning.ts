@@ -139,40 +139,6 @@ export function planSnapshot(
   });
 }
 
-type SnapshotRow = { skill: Skill; capacity: number | null; committed: number | null; completed: number | null };
-
-/**
- * A sprint's trend: capacity and committed as frozen at the start, completed as recorded at the close, per skill
- * and in total. Missing numbers stay null. Over and done share are only there when both their numbers are.
- */
-export function planTrend(start: SnapshotRow[], close: SnapshotRow[]) {
-  const rows = SKILLS.map((skill) => {
-    const s = start.find((r) => r.skill === skill);
-    return {
-      skill,
-      capacity: s?.capacity ?? null,
-      committed: s?.committed ?? null,
-      completed: close.find((r) => r.skill === skill)?.completed ?? null,
-    };
-  });
-  const withRatios = (r: Omit<SnapshotRow, "skill">) => ({
-    ...r,
-    /** Committed beyond capacity; null when within it or unknown. */
-    over:
-      r.capacity !== null && r.committed !== null && r.committed > r.capacity ? round(r.committed - r.capacity) : null,
-    /** Completed as a whole percent of committed. */
-    donePercent: r.completed !== null && r.committed ? Math.round((r.completed / r.committed) * 100) : null,
-  });
-  return {
-    skills: rows.map((r) => ({ skill: r.skill, ...withRatios(r) })),
-    total: withRatios({
-      capacity: sumKnown(rows.map((r) => r.capacity)),
-      committed: sumKnown(rows.map((r) => r.committed)),
-      completed: sumKnown(rows.map((r) => r.completed)),
-    }),
-  };
-}
-
 type Owned = { key: string; owners: JiraUser[]; estimates: Estimates };
 
 export type Load<P, T, M> = {

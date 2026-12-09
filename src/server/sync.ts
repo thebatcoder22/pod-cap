@@ -105,7 +105,7 @@ export async function runSync(
   // Before the snapshots, so a sprint's start snapshot has its leave.
   const calendar = await syncCalendarLeave(makeCalendar);
   // Snapshots read the synced data, so they wait until it is committed. The next sync sees no change to retry
-  // a failed one, so it is reported, and the admin takes it on the pod's Trends page.
+  // a failed one, so it is reported.
   const missed: string[] = [];
   for (const { sprint, kind } of changes) {
     const failed = await snapshotAllPods(sprint.id, kind);
@@ -114,7 +114,7 @@ export async function runSync(
   if (!missed.length && !calendar) return result;
   const error = [
     result.status === "failed" && result.error,
-    missed.length && `Synced, but ${missed.join(" and ")} failed. The admin can take it on the pod's Trends page.`,
+    missed.length && `Synced, but ${missed.join(" and ")} failed.`,
     calendar && `Leave from Google Calendar was not updated: ${calendar}`,
   ]
     .filter(Boolean)
