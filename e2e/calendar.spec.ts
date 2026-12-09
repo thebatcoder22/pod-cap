@@ -113,30 +113,24 @@ test("product sees who works on what across every pod, week by week, then opens 
   await page.getByRole("link", { name: "Later weeks" }).click();
   await expect(page).toHaveURL(/\/calendar\?from=2026-11-30$/);
 
-  // Each pod's calendar is a click away, and links back.
+  // Each pod's own sheet is a click away: only its people, and links back.
   await page.goto("/calendar?from=2026-10-19");
-  await page
-    .getByRole("row", { name: /^Velocity/ })
-    .getByRole("link", { name: "Calendar" })
-    .click();
+  await page.getByRole("table").getByRole("link", { name: "Velocity", exact: true }).click();
   await expect(page).toHaveURL(/\/pods\/velocity\/calendar$/);
-  await page.goto("/pods/velocity/calendar?month=2026-10");
-  await expect(page.getByRole("heading", { name: "Velocity calendar" })).toBeVisible();
-  const day = page.getByRole("cell", { name: "Wednesday 28 October" });
-  // Rahul's 16.5 BE days are 13.2h a day; nobody in Velocity can take the 6 FE days.
-  await expect(day.getByRole("link", { name: "Rahul Saharan: 13.2h booked of 5.6h" })).toBeVisible();
-  await expect(day.getByRole("link", { name: "Manish Bisht: 0h booked of 5.6h" })).toBeVisible();
-  await expect(day.getByRole("link", { name: "Unassigned: 4.8h booked of 0h" })).toBeVisible();
-
-  await page.getByRole("link", { name: "Next month" }).click();
-  await expect(page.getByRole("heading", { name: "November 2026" })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "Monday 9 November" })).toContainText("No sprint");
+  await expect(page.getByRole("heading", { name: "Velocity bandwidth" })).toBeVisible();
+  await page.goto("/pods/velocity/calendar?from=2026-10-19");
+  await expect(page.getByRole("row", { name: /^Rahul Saharan/ }).getByLabel("16.5 of 7 days booked")).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: /^Support/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "By tickets" }).click();
+  await expect(page).toHaveURL(/\/pods\/velocity\/calendar\?from=2026-10-19&by=tickets$/);
+  await expect(page.getByText("Rebuild the location picker")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/pod-bandwidth.png" });
   await page.getByRole("link", { name: "See every pod's bandwidth" }).click();
   await expect(page).toHaveURL(/\/calendar$/);
 
-  // The pod page links to its calendar.
+  // The pod page links to it.
   await page.goto("/pods/velocity");
-  await page.getByRole("link", { name: "Calendar", exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: "Bandwidth", exact: true }).click();
   await expect(page).toHaveURL(/\/pods\/velocity\/calendar$/);
 });
 
@@ -198,10 +192,10 @@ test("product rearranges the sheet by role, with mobile people marked in Setting
   await expect(page.getByText("Manish Bisht shows under Frontend on the bandwidth sheet.")).toBeVisible();
 });
 
-test("product picks a few people to see side by side, and narrows the sheet to one pod", async ({ page }) => {
+test("product picks a few people and tickets to see side by side", async ({ page }) => {
   await signInAs(page, "aman@delightree.com");
   await page.goto("/calendar?from=2026-10-21");
-  const search = page.getByRole("combobox", { name: "Show people" });
+  const search = page.getByRole("combobox", { name: "Search people or tickets" });
   const rows = page.locator("tbody th[scope=row]");
 
   // Typing narrows the list; Enter picks the first match, a click picks any other.
@@ -224,11 +218,15 @@ test("product picks a few people to see side by side, and narrows the sheet to o
   await page.getByRole("button", { name: "Show everyone" }).click();
   await expect(page).toHaveURL(/\/calendar\?from=2026-11-30$/);
 
-  // One pod: only its section.
-  await page.getByLabel("Filter by pod").selectOption({ label: "Support" });
-  await expect(page).toHaveURL(/pod=support/);
-  await expect(page.getByRole("columnheader", { name: /^Velocity/ })).toHaveCount(0);
-  await expect(page.getByRole("row", { name: /^Shadab Anjum/ })).toHaveCount(1);
+  // A ticket, by key or title, shows the people on it.
+  await page.goto("/calendar?from=2026-10-21");
+  await search.fill("reminders for location");
+  await page.getByRole("option", { name: /DTP-4625/ }).click();
+  await expect(page).toHaveURL(/tickets=DTP-4625$/);
+  await expect(rows).toHaveText([/^Rahul Saharan/]);
+  await search.fill("check");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.screenshot({ path: "test-results/bandwidth-search.png" });
 });
 
 test("product sees each sprint's tickets with their FE, BE and mobile devs, for the people picked", async ({
@@ -236,23 +234,27 @@ test("product sees each sprint's tickets with their FE, BE and mobile devs, for 
 }) => {
   await signInAs(page, "aman@delightree.com");
   await page.goto("/calendar?from=2026-10-21");
-  await page.getByRole("link", { name: "Tickets" }).click();
+  await page.getByRole("link", { name: "By tickets" }).click();
   await expect(page).toHaveURL(/by=tickets/);
   for (const name of ["Ticket", "FE dev", "BE dev", "Mobile dev"])
     await expect(page.getByRole("columnheader", { name, exact: true })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: /^Oct Spint 2/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Tickets" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "By tickets" })).toHaveAttribute("aria-current", "page");
   await page.waitForTimeout(600);
   await page.screenshot({ path: "test-results/bandwidth-tickets.png", fullPage: true });
 
   // Picking someone keeps only their tickets, and the tab stays as the weeks move.
-  const search = page.getByRole("combobox", { name: "Show people" });
+  const search = page.getByRole("combobox", { name: "Search people or tickets" });
   await search.fill("sahar");
   await search.press("Enter");
   await expect(page).toHaveURL(/by=tickets.*people=\d+/);
   const rows = page.locator("tbody tr:has(td)");
   await expect(rows.first()).toBeVisible();
   for (const row of await rows.all()) await expect(row).toContainText("Rahul Saharan");
+  await search.fill("dtp-4702");
+  await search.press("Enter");
+  await expect(page).toHaveURL(/people=\d+&tickets=DTP-4702/);
+  await expect(page.getByRole("row", { name: /^DTP-4702/ })).toBeVisible();
   await page.getByRole("link", { name: "Later weeks" }).click();
   await expect(page).toHaveURL(/by=tickets/);
 });

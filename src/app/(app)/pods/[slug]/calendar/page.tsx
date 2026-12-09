@@ -2,22 +2,22 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr";
-import { CalendarNote, CapacityCalendar, MonthNav } from "@/components/capacity-calendar";
-import { calendarMonth, getCalendar } from "@/server/calendar";
+import { Sheet } from "@/app/(app)/calendar/sheet";
+import { listPods } from "@/server/pods";
 import { requireViewer } from "@/server/session";
 
-export default function PodCalendarPage({ params, searchParams }: PageProps<"/pods/[slug]/calendar">) {
+/** One pod's bandwidth: the Bandwidth sheet with only its people and tickets. */
+export default function PodBandwidthPage(props: PageProps<"/pods/[slug]/calendar">) {
   return (
     <Suspense fallback={<div aria-hidden className="h-[36rem] animate-pulse rounded-lg bg-fill" />}>
-      <PodCalendar params={params} searchParams={searchParams} />
+      <PodBandwidth {...props} />
     </Suspense>
   );
 }
 
-async function PodCalendar({ params, searchParams }: PageProps<"/pods/[slug]/calendar">) {
-  const [{ slug }, { month }] = await Promise.all([params, searchParams, requireViewer()]);
-  const calendar = await getCalendar(calendarMonth(typeof month === "string" ? month : undefined), slug);
-  const { pod } = calendar;
+async function PodBandwidth({ params, searchParams }: PageProps<"/pods/[slug]/calendar">) {
+  const [{ slug }, query] = await Promise.all([params, searchParams, requireViewer()]);
+  const pod = (await listPods()).find((p) => p.slug === slug);
   if (!pod) notFound();
 
   return (
@@ -28,22 +28,17 @@ async function PodCalendar({ params, searchParams }: PageProps<"/pods/[slug]/cal
             {pod.name}
           </Link>
           <CaretRightIcon size={12} className="text-ink-faint" aria-hidden />
-          <span aria-current="page">Calendar</span>
+          <span aria-current="page">Bandwidth</span>
         </nav>
-        <h1 className="text-2xl font-semibold tracking-tight">{pod.name} calendar</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{pod.name} bandwidth</h1>
         <p className="max-w-2xl text-sm text-ink-muted">
-          Each person&apos;s booked hours against their plannable hours, day by day, from the tickets they own in each
-          sprint. Hover a person for their tickets, or open them for the sprint.{" "}
+          Who in {pod.name} is working on what, sprint by sprint, and their days booked against the days they can plan.{" "}
           <Link href="/calendar" className="text-accent hover:underline">
             See every pod&apos;s bandwidth
           </Link>
         </p>
       </header>
-      <div className="rise space-y-3" style={{ "--i": 1 } as React.CSSProperties}>
-        <MonthNav month={calendar.month} path={`/pods/${pod.slug}/calendar`} />
-        <CapacityCalendar calendar={calendar} />
-        <CalendarNote focusPercent={calendar.focusPercent} />
-      </div>
+      <Sheet query={query} pod={pod.slug} path={`/pods/${pod.slug}/calendar`} />
     </div>
   );
 }

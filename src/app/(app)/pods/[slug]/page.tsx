@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDotsIcon, ChartLineUpIcon, WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
+import { ChartLineUpIcon, TableIcon, WarningCircleIcon } from "@phosphor-icons/react/dist/ssr";
 import { Avatar } from "@/components/brand";
 import { dateTime } from "@/lib/format";
 import { getPodPage } from "@/server/pods";
@@ -70,8 +70,8 @@ async function Pod({ params, searchParams }: PageProps<"/pods/[slug]">) {
             href={`/pods/${pod.slug}/calendar`}
             className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-ink-muted transition hover:bg-fill hover:text-ink"
           >
-            <CalendarDotsIcon size={16} aria-hidden />
-            Calendar
+            <TableIcon size={16} aria-hidden />
+            Bandwidth
           </Link>
           <Link
             href={`/pods/${pod.slug}/trends`}

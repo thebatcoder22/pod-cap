@@ -5,27 +5,29 @@ import type { Bandwidth } from "@/server/bandwidth";
 
 /**
  * The sprints' tickets, each with its devs in the column of their role: the assignee and Dev Owners. Narrowed to
- * one pod's tickets, and to those of the people picked.
+ * the tickets picked and those of the people picked.
  */
 export function TicketSheet({
   sprints,
   picked,
-  pod,
+  pickedTickets,
   everyone,
 }: {
   sprints: Bandwidth["tickets"];
   picked: Set<number>;
-  pod: string | null;
+  pickedTickets: Set<string>;
   /** The sheet's address without the filters. */
   everyone: string;
 }) {
+  const filtered = picked.size + pickedTickets.size > 0;
   const shown = sprints
     .map((s) => ({
       ...s,
       tickets: s.tickets.filter(
         (t) =>
-          (!pod || t.pod.slug === pod) &&
-          (!picked.size || Object.values(t.devs).some((d) => d.some((p) => p.id !== null && picked.has(p.id)))),
+          !filtered ||
+          pickedTickets.has(t.key) ||
+          Object.values(t.devs).some((d) => d.some((p) => p.id !== null && picked.has(p.id))),
       ),
     }))
     .filter((s) => s.tickets.length);
@@ -61,8 +63,8 @@ export function TicketSheet({
             <tbody>
               <tr>
                 <td colSpan={4} className="px-3 py-10 text-center text-ink-muted">
-                  No tickets in these weeks{picked.size || pod ? " for this filter" : ""}.{" "}
-                  {(picked.size > 0 || pod) && (
+                  No tickets in these weeks{filtered ? " for this search" : ""}.{" "}
+                  {filtered && (
                     <Link href={everyone} className="font-medium text-accent hover:underline">
                       Show everyone
                     </Link>
