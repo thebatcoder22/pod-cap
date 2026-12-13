@@ -7,7 +7,7 @@ import { ViewTabs, WeekNav } from "./toolbar";
 import { href, label, type View } from "./view";
 import { CapacityBar, rise } from "@/app/(app)/pods/[slug]/pod-ui";
 import { isoDay } from "@/lib/format";
-import { awayRuns, bandwidthFrom, getBandwidth, BANDWIDTH_WEEKS, type Bandwidth, type Span } from "@/server/bandwidth";
+import { awayDates, bandwidthFrom, getBandwidth, BANDWIDTH_WEEKS, type Bandwidth, type Span } from "@/server/bandwidth";
 import { mondayOf } from "@/server/planning";
 
 type Person = Bandwidth["pods"][number]["people"][number];
@@ -338,9 +338,9 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
             <p
               key={i}
               style={style}
-              className="mx-2 flex items-center gap-2 px-1.5 py-1 whitespace-nowrap text-ink-faint tabular-nums"
+              className="mx-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 px-1.5 py-1 text-ink-faint tabular-nums"
             >
-              <span>{n(c.capacity)}d free</span>
+              <span className="whitespace-nowrap">{n(c.capacity)}d free</span>
               <Leave days={c.leave} away={c.away} />
             </p>
           );
@@ -349,7 +349,7 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
           <div
             key={i}
             style={style}
-            className="mx-2 mt-1 flex items-center gap-2 px-1.5"
+            className="mx-2 mt-1 flex flex-wrap items-center gap-x-2 gap-y-2 px-1.5"
             aria-label={`${n(c.booked)} of ${n(c.capacity)} days booked${c.leave ? `, ${leaveText(c.leave, c.away)}` : ""}`}
           >
             <CapacityBar
@@ -363,7 +363,12 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
             <span className={`shrink-0 tabular-nums ${over ? "font-medium text-danger" : "text-ink-muted"}`}>
               {n(c.booked)}/{n(c.capacity)}d
             </span>
-            <Leave days={c.leave} away={c.away} />
+            {/* On a line of its own, so every bar lines up across people and the days always show in full. */}
+            {c.leave > 0 && (
+              <div className="flex w-full">
+                <Leave days={c.leave} away={c.away} />
+              </div>
+            )}
           </div>
         );
       })}
@@ -371,29 +376,31 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
   );
 }
 
-/** "On leave 15-16 Dec, 18 Dec ½ and 1 more day": the dated days are from Calendar, the rest the lead entered. */
+/** "On leave 7-8, 15 Dec and 1 more day": the dated days are from Calendar, the rest the lead entered. */
 function leaveText(days: number, away: Away) {
-  const dated = away.reduce((sum, d) => sum + d.days, 0);
-  const rest = days - dated;
-  const more = `${n(rest)} ${dated ? "more " : ""}${rest === 1 ? "day" : "days"}`;
-  const runs = awayRuns(away).join(", ");
-  return `On leave ${[runs, rest > 0 && more].filter(Boolean).join(" and ")}`;
+  const dates = awayDates(away);
+  const rest = days - away.reduce((sum, d) => sum + d.days, 0);
+  const more = rest > 0 && `${n(rest)} ${dates ? "more " : ""}${rest === 1 ? "day" : "days"}`;
+  return `On leave ${[dates, more].filter(Boolean).join(" and ")}`;
 }
 
-/** Days off in a sprint, from Calendar or the lead, already taken out of its plannable days: when, if Calendar says. */
+/**
+ * Days off in a sprint, from Calendar or the lead, already taken out of its plannable days: when, if Calendar says,
+ * with the days the lead entered on top as "+1d".
+ */
 function Leave({ days, away }: { days: number; away: Away }) {
   if (!days) return null;
-  const runs = awayRuns(away);
+  const dates = awayDates(away);
   const rest = days - away.reduce((sum, d) => sum + d.days, 0);
   return (
     <span
       title={leaveText(days, away)}
-      className="inline-flex min-w-0 shrink items-center gap-1 rounded-md bg-fill px-1.5 py-0.5 text-ink-muted tabular-nums"
+      className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-fill px-1.5 py-0.5 text-ink-muted tabular-nums"
     >
       <AirplaneTiltIcon size={12} aria-hidden className="shrink-0" />
       <span className="truncate">
-        {runs.length ? runs.join(", ") : `${n(days)}d leave`}
-        {runs.length > 0 && rest > 0 && ` +${n(rest)}d`}
+        {dates || `${n(days)}d leave`}
+        {dates && rest > 0 && ` +${n(rest)}d`}
       </span>
     </span>
   );

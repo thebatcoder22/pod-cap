@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { awayRuns, roleOf, spansOf } from "./bandwidth";
+import { awayDates, roleOf, spansOf } from "./bandwidth";
 
 const epic = (key: string, ...tickets: string[]) => ({ key, label: key, url: null, tickets });
 const loose = { key: null, label: "1 ticket without an epic", url: null, tickets: ["DTP-1 x"] };
@@ -35,19 +35,22 @@ describe("roleOf", () => {
   });
 });
 
-describe("awayRuns", () => {
+describe("awayDates", () => {
   const full = (...dates: string[]) => dates.map((date) => ({ date, days: 1 }));
 
-  it("joins back-to-back weekdays, across a weekend and a month, and keeps half days apart", () => {
-    expect(awayRuns(full("2026-12-15", "2026-12-16"))).toEqual(["15-16 Dec"]);
-    expect(awayRuns(full("2026-12-18", "2026-12-21"))).toEqual(["18-21 Dec"]);
-    expect(awayRuns(full("2026-12-31", "2027-01-01"))).toEqual(["31 Dec-1 Jan"]);
-    expect(awayRuns(full("2026-12-15", "2026-12-17"))).toEqual(["15 Dec", "17 Dec"]);
-    expect(awayRuns([...full("2026-12-15"), { date: "2026-12-16", days: 0.5 }, ...full("2026-12-17")])).toEqual([
-      "15 Dec",
-      "16 Dec ½",
-      "17 Dec",
-    ]);
-    expect(awayRuns([])).toEqual([]);
+  it("writes ranges for back-to-back weekdays, across a weekend too, and each month once", () => {
+    expect(awayDates(full("2026-12-07"))).toBe("7 Dec");
+    expect(awayDates(full("2026-12-15", "2026-12-16"))).toBe("15-16 Dec");
+    expect(awayDates(full("2026-12-18", "2026-12-21"))).toBe("18-21 Dec");
+    expect(awayDates(full("2026-12-07", "2026-12-09", "2026-12-11", "2026-12-15"))).toBe("7, 9, 11, 15 Dec");
+    expect(awayDates(full("2026-12-29", "2026-12-31", "2027-01-01", "2027-01-05"))).toBe("29, 31 Dec-1 Jan, 5 Jan");
+    expect(awayDates(full("2026-12-30", "2027-01-04"))).toBe("30 Dec, 4 Jan");
+    expect(awayDates([])).toBe("");
+  });
+
+  it("keeps a half day on its own", () => {
+    expect(awayDates([...full("2026-12-15"), { date: "2026-12-16", days: 0.5 }, ...full("2026-12-17")])).toBe(
+      "15, 16 (½), 17 Dec",
+    );
   });
 });

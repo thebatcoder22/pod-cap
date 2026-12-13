@@ -217,10 +217,10 @@ export function spansOf(sprints: ({ work: Work[] } | null)[]) {
 }
 
 /**
- * Days off as runs of back-to-back weekdays: "15-16 Dec", "31 Dec-2 Jan", and a half day on its own as "18 Dec ½".
- * Friday to Monday is back to back.
+ * Days off the way a person writes them: back-to-back weekdays as a range (Friday to Monday too), the month once
+ * per month. "7-8, 10, 15 Dec", "29, 31 Dec-1 Jan, 5 Jan", and a half day on its own as "16 (½) Dec".
  */
-export function awayRuns(away: { date: string; days: number }[]) {
+export function awayDates(away: { date: string; days: number }[]) {
   const runs: { from: string; to: string; half: boolean }[] = [];
   for (const d of away) {
     const last = runs.at(-1);
@@ -229,12 +229,19 @@ export function awayRuns(away: { date: string; days: number }[]) {
     if (last && !last.half && d.days === 1 && (gap === 1 || (gap === 3 && friday))) last.to = d.date;
     else runs.push({ from: d.date, to: d.date, half: d.days < 1 });
   }
-  return runs.map(({ from, to, half }) => {
-    const [a, b] = [day(new Date(from)), day(new Date(to))];
-    if (half) return `${a} ½`;
-    if (from === to) return a;
-    return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}-${b}` : `${a}-${b}`;
-  });
+  const month = (date: string) => date.slice(0, 7);
+  const dayOf = (date: string) => Number(date.slice(8));
+  return runs
+    .map(({ from, to, half }, i) => {
+      const across = month(from) !== month(to);
+      const days =
+        from === to ? `${dayOf(from)}` : across ? `${day(new Date(from))}-${dayOf(to)}` : `${dayOf(from)}-${dayOf(to)}`;
+      // The month waits for the last of its days, except after a range into a new month.
+      const next = runs[i + 1];
+      const last = across || !next || month(next.from) !== month(to);
+      return `${days}${half ? " (½)" : ""}${last ? ` ${day(new Date(to)).split(" ")[1]}` : ""}`;
+    })
+    .join(", ");
 }
 
 /** The Monday `weeks` weeks on from the Monday `from`. */
