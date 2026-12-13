@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { jiraSettings, sprints, type Skill } from "@/db/schema";
-import { isoDay } from "@/lib/format";
+import { day, isoDay } from "@/lib/format";
 import { getCapacitySheet } from "./capacity";
 import { mondayOf, planWeeks } from "./planning";
 import { DAY_MS } from "./planning-days";
@@ -179,7 +179,7 @@ function cell(p: Person, site: string | null) {
       : []),
     ...p.items.map((i) => ({ key: null, label: i.title, url: null, tickets: [] })),
   ];
-  return { work, booked: p.calendarDays, capacity: p.capacity, leave: p.leave };
+  return { work, booked: p.calendarDays, capacity: p.capacity, leave: p.leave, away: p.away };
 }
 
 /** An epic, the tickets without one, or a manual item. Only epics have a `key`: they are what runs across sprints. */
@@ -214,6 +214,27 @@ export function spansOf(sprints: ({ work: Work[] } | null)[]) {
     ends[s.lane] = s.to;
   }
   return spans;
+}
+
+/**
+ * Days off as runs of back-to-back weekdays: "15-16 Dec", "31 Dec-2 Jan", and a half day on its own as "18 Dec ½".
+ * Friday to Monday is back to back.
+ */
+export function awayRuns(away: { date: string; days: number }[]) {
+  const runs: { from: string; to: string; half: boolean }[] = [];
+  for (const d of away) {
+    const last = runs.at(-1);
+    const gap = last ? (Date.parse(d.date) - Date.parse(last.to)) / DAY_MS : 0;
+    const friday = last && new Date(last.to).getUTCDay() === 5;
+    if (last && !last.half && d.days === 1 && (gap === 1 || (gap === 3 && friday))) last.to = d.date;
+    else runs.push({ from: d.date, to: d.date, half: d.days < 1 });
+  }
+  return runs.map(({ from, to, half }) => {
+    const [a, b] = [day(new Date(from)), day(new Date(to))];
+    if (half) return `${a} ½`;
+    if (from === to) return a;
+    return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}-${b}` : `${a}-${b}`;
+  });
 }
 
 /** The Monday `weeks` weeks on from the Monday `from`. */

@@ -32,7 +32,13 @@ export type Capacity<P> = {
   /** Holidays on those working days, in date order. */
   holidays: { date: string; name: string }[];
   /** `leave` is what counts: the larger of what the lead entered and `fromCalendar`. */
-  people: (P & { leave: number; fromCalendar: number; capacity: number })[];
+  people: (P & {
+    leave: number;
+    fromCalendar: number;
+    /** The open days `fromCalendar` adds up, in date order. Leave the lead enters has no days. */
+    away: { date: string; days: number }[];
+    capacity: number;
+  })[];
   /** Each skill's capacity is the sum over the people whose main skill it is. */
   skills: {
     skill: Skill;
@@ -58,12 +64,14 @@ export function planCapacity<P extends Member>(input: PlanningInput<P>): Capacit
   const open = days.filter((d) => !holidays.some((h) => h.date === d));
   const people = input.people.map((p) => {
     const away = input.calendarLeave.get(p.id);
-    const fromCalendar = open.reduce((sum, d) => sum + (away?.get(d) ?? 0), 0);
+    const off = open.flatMap((date) => (away?.has(date) ? [{ date, days: away.get(date)! }] : []));
+    const fromCalendar = off.reduce((sum, d) => sum + d.days, 0);
     const leave = Math.max(input.leave.get(p.id) ?? 0, fromCalendar);
     return {
       ...p,
       leave,
       fromCalendar,
+      away: off,
       capacity: round((Math.max(0, available - leave) * input.focusFactor * p.share) / 100),
     };
   });

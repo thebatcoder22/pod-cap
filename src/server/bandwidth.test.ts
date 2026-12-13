@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roleOf, spansOf } from "./bandwidth";
+import { awayRuns, roleOf, spansOf } from "./bandwidth";
 
 const epic = (key: string, ...tickets: string[]) => ({ key, label: key, url: null, tickets });
 const loose = { key: null, label: "1 ticket without an epic", url: null, tickets: ["DTP-1 x"] };
@@ -32,5 +32,22 @@ describe("roleOf", () => {
     expect(roleOf({ mainSkill: "FE", mobile: false })).toBe("Frontend");
     expect(roleOf({ mainSkill: "BE", mobile: false })).toBe("Backend");
     expect(roleOf({ mainSkill: "Data", mobile: false })).toBe("Data");
+  });
+});
+
+describe("awayRuns", () => {
+  const full = (...dates: string[]) => dates.map((date) => ({ date, days: 1 }));
+
+  it("joins back-to-back weekdays, across a weekend and a month, and keeps half days apart", () => {
+    expect(awayRuns(full("2026-12-15", "2026-12-16"))).toEqual(["15-16 Dec"]);
+    expect(awayRuns(full("2026-12-18", "2026-12-21"))).toEqual(["18-21 Dec"]);
+    expect(awayRuns(full("2026-12-31", "2027-01-01"))).toEqual(["31 Dec-1 Jan"]);
+    expect(awayRuns(full("2026-12-15", "2026-12-17"))).toEqual(["15 Dec", "17 Dec"]);
+    expect(awayRuns([...full("2026-12-15"), { date: "2026-12-16", days: 0.5 }, ...full("2026-12-17")])).toEqual([
+      "15 Dec",
+      "16 Dec ½",
+      "17 Dec",
+    ]);
+    expect(awayRuns([])).toEqual([]);
   });
 });

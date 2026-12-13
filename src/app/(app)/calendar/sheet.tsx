@@ -7,12 +7,15 @@ import { ViewTabs, WeekNav } from "./toolbar";
 import { href, label, type View } from "./view";
 import { CapacityBar, rise } from "@/app/(app)/pods/[slug]/pod-ui";
 import { isoDay } from "@/lib/format";
-import { bandwidthFrom, getBandwidth, BANDWIDTH_WEEKS, type Bandwidth, type Span } from "@/server/bandwidth";
+import { awayRuns, bandwidthFrom, getBandwidth, BANDWIDTH_WEEKS, type Bandwidth, type Span } from "@/server/bandwidth";
 import { mondayOf } from "@/server/planning";
 
 type Person = Bandwidth["pods"][number]["people"][number];
 /** The sheet's sections: a pod with its people, or a role with everyone in it. */
 type Group = { key: string; name: string; link?: string; pm?: string | null; people: (Person & { pods?: string[] })[] };
+
+/** Days off Calendar knows of in a sprint. */
+type Away = { date: string; days: number }[];
 
 /** Epics shown per cell before the rest fold into "+N more". */
 const SHOWN = 3;
@@ -338,7 +341,7 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
               className="mx-2 flex items-center gap-2 px-1.5 py-1 whitespace-nowrap text-ink-faint tabular-nums"
             >
               <span>{n(c.capacity)}d free</span>
-              <Leave days={c.leave} />
+              <Leave days={c.leave} away={c.away} />
             </p>
           );
         const over = c.booked > c.capacity;
@@ -347,7 +350,7 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
             key={i}
             style={style}
             className="mx-2 mt-1 flex items-center gap-2 px-1.5"
-            aria-label={`${n(c.booked)} of ${n(c.capacity)} days booked${c.leave ? `, ${n(c.leave)} days leave` : ""}`}
+            aria-label={`${n(c.booked)} of ${n(c.capacity)} days booked${c.leave ? `, ${leaveText(c.leave, c.away)}` : ""}`}
           >
             <CapacityBar
               used={c.booked}
@@ -360,7 +363,7 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
             <span className={`shrink-0 tabular-nums ${over ? "font-medium text-danger" : "text-ink-muted"}`}>
               {n(c.booked)}/{n(c.capacity)}d
             </span>
-            <Leave days={c.leave} />
+            <Leave days={c.leave} away={c.away} />
           </div>
         );
       })}
@@ -368,16 +371,30 @@ function Timeline({ person, runs, max }: { person: Person; runs: Bandwidth["week
   );
 }
 
-/** Days off in a sprint, from Calendar or the lead, already taken out of its plannable days. */
-function Leave({ days }: { days: number }) {
+/** "On leave 15-16 Dec, 18 Dec ½ and 1 more day": the dated days are from Calendar, the rest the lead entered. */
+function leaveText(days: number, away: Away) {
+  const dated = away.reduce((sum, d) => sum + d.days, 0);
+  const rest = days - dated;
+  const more = `${n(rest)} ${dated ? "more " : ""}${rest === 1 ? "day" : "days"}`;
+  const runs = awayRuns(away).join(", ");
+  return `On leave ${[runs, rest > 0 && more].filter(Boolean).join(" and ")}`;
+}
+
+/** Days off in a sprint, from Calendar or the lead, already taken out of its plannable days: when, if Calendar says. */
+function Leave({ days, away }: { days: number; away: Away }) {
   if (!days) return null;
+  const runs = awayRuns(away);
+  const rest = days - away.reduce((sum, d) => sum + d.days, 0);
   return (
     <span
-      title={`On leave ${n(days)} ${days === 1 ? "day" : "days"} in this sprint`}
-      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-fill px-1.5 py-0.5 text-ink-muted tabular-nums"
+      title={leaveText(days, away)}
+      className="inline-flex min-w-0 shrink items-center gap-1 rounded-md bg-fill px-1.5 py-0.5 text-ink-muted tabular-nums"
     >
-      <AirplaneTiltIcon size={12} aria-hidden />
-      {n(days)}d leave
+      <AirplaneTiltIcon size={12} aria-hidden className="shrink-0" />
+      <span className="truncate">
+        {runs.length ? runs.join(", ") : `${n(days)}d leave`}
+        {runs.length > 0 && rest > 0 && ` +${n(rest)}d`}
+      </span>
     </span>
   );
 }
